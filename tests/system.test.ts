@@ -19,6 +19,9 @@ import {
   updateCandidateStatus,
   getDashboardStats,
   deleteCandidate,
+  restoreCandidate,
+  DuplicateApplicationError,
+  getIstCalendarDayWindow,
 } from '../src/services/candidateService';
 import { generateCandidatePdf } from '../src/services/pdfService';
 import { exportCandidatesToExcel } from '../src/services/excelService';
@@ -36,6 +39,8 @@ import {
   deleteCandidateResume,
 } from '../src/lib/storage';
 import { verifySessionToken } from '../src/lib/auth';
+import { NextRequest } from 'next/server';
+import { middleware } from '../src/middleware';
 import { formatDateOfBirth, formatIndianDate, formatIndianTime, formatPanNumber, formatNil } from '../src/lib/formatters';
 import sharp from 'sharp';
 
@@ -89,6 +94,16 @@ async function runTests() {
     assert.ok(sessionPayload, 'Token must be verifiable');
     assert.strictEqual(sessionPayload.username, admin1Username.toLowerCase());
     assert.strictEqual(sessionPayload.role, 'HR_ADMIN');
+    const middlewareResponse = await middleware(
+      new NextRequest('http://localhost/api/candidates', {
+        headers: { cookie: `resumeflow_session=${loginSuccess.token}` },
+      })
+    );
+    assert.strictEqual(
+      middlewareResponse.headers.get('x-middleware-next'),
+      '1',
+      'Middleware must accept session tokens issued by the login service'
+    );
     console.log('✔ Test 1.2: Authorized HR login (RAHR-C213) generates valid, secure JWT session');
 
     // Confirm old credentials are completely rejected
@@ -246,10 +261,19 @@ async function runTests() {
     console.log('✔ Test 3.2: "OTHER" role strictly requires manual specification text');
 
     // Test 3.3: Submit valid applications for each of the 6 roles (including OTHER)
-    const sampleCandidates = [
+    const sampleCandidates: {
+      name: string;
+      email?: string;
+      role: string;
+      mobile: string;
+      edu: string;
+      aadhaar: string;
+      pan: string;
+      otherRole?: string;
+    }[] = [
       { name: 'Aravind Kumar', role: 'GOLD', mobile: '9840123456', edu: 'B.Com', aadhaar: '111122223333', pan: 'ABCDE1111A' },
       { name: 'Priya Sharma', role: 'NIDHI', mobile: '9840234567', edu: 'MBA', aadhaar: '222233334444', pan: 'BCDEF2222B' },
-      { name: 'Suresh Babu', role: 'MFI', mobile: '9840345678', edu: 'B.Sc', aadhaar: '333344445555', pan: 'CDEFG3333C' },
+      { name: 'Aravind Kumar', email: 'aravind.finance@example.com', role: 'MFI', mobile: '9840345678', edu: 'B.Sc', aadhaar: '333344445555', pan: 'CDEFG3333C' },
       { name: 'Deepa Murugan', role: 'CHIT', mobile: '9840456789', edu: 'BBA', aadhaar: '444455556666', pan: 'DEFGH4444D' },
       { name: 'Vignesh Raman', role: 'INSURANCE', mobile: '9840567890', edu: 'ITI / Diploma', aadhaar: '555566667777', pan: 'EFGHI5555E' },
       { name: 'Kavitha S', role: 'OTHER', otherRole: 'CUSTOMER RELATIONSHIP EXECUTIVE', mobile: '9840678901', edu: 'B.Com', aadhaar: '666677778888', pan: 'FGHIJ6666F' },
@@ -268,7 +292,7 @@ async function runTests() {
           fathersName: 'Father of ' + sc.name,
           mothersName: 'Mother of ' + sc.name,
           mobileNumber: sc.mobile,
-          email: `${sc.name.toLowerCase().replace(' ', '.')}@example.com`,
+          email: sc.email || `${sc.name.toLowerCase().replace(' ', '.')}@example.com`,
           aadhaarNumber: sc.aadhaar,
           panNumber: sc.pan,
         },
@@ -320,10 +344,12 @@ async function runTests() {
       };
 
       const result = await submitApplication(fullInput, validJpgBuffer, 'passport.jpg');
-      submittedRecords.push({ ...result, role: sc.role, name: sc.name });
+      submittedRecords.push({ ...result, role: sc.role, name: sc.name, input: fullInput });
     }
 
     assert.strictEqual(submittedRecords.length, 6);
+    const sameNameCandidates = await getCandidates({ search: 'Aravind Kumar' });
+    assert.strictEqual(sameNameCandidates.candidates.length, 2, 'Different candidates with the same name must both be accepted');
     console.log('✔ Test 3.3: Successfully submitted 6 candidates across all roles including OTHER');
 
     // ------------------------------------------------------------------
@@ -373,6 +399,94 @@ async function runTests() {
     assert.strictEqual(stats.roleCounts.OTHER, 1);
     console.log('✔ Test 4.6: Dashboard stats accurately counts Total, Today, and all 6 roles');
 
+    const beforeIstMidnight = getIstCalendarDayWindow(new Date('2026-12-04T18:20:00.000Z'));
+    const afterIstMidnight = getIstCalendarDayWindow(new Date('2026-12-04T18:40:00.000Z'));
+    assert.strictEqual(beforeIstMidnight.dateKey, '2026-12-04');
+    assert.strictEqual(afterIstMidnight.dateKey, '2026-12-05');
+    assert.strictEqual(beforeIstMidnight.end.getTime(), afterIstMidnight.start.getTime());
+    console.log('✔ Test 4.7: Same-day boundaries follow Asia/Kolkata calendar days');
+
+    const firstCandidate = submittedRecords[0];
+    await Candidate.updateOne(
+      { _id: firstCandidate.candidateId },
+      {
+        $set: {
+          'personalDetails.fullName': '  Aravind   Kumar  ',
+          'personalDetails.email': ' ARAVIND.KUMAR@EXAMPLE.COM ',
+          'personalDetails.mobileNumber': '+91 (9840) 123-456',
+        },
+      }
+    );
+    const duplicateInput = {
+      ...firstCandidate.input,
+      personalDetails: {
+        ...firstCandidate.input.personalDetails,
+        fullName: ' ARAVIND   KUMAR ',
+        email: ' ARAVIND.KUMAR@EXAMPLE.COM ',
+        mobileNumber: '9840123456',
+        aadhaarNumber: '999988887777',
+        panNumber: '',
+      },
+    };
+    const candidateCountBeforeDuplicate = await Candidate.countDocuments();
+    let duplicateError: unknown;
+    try {
+      await submitApplication(duplicateInput, validJpgBuffer, 'duplicate-photo.jpg');
+    } catch (error) {
+      duplicateError = error;
+    }
+    assert.ok(duplicateError instanceof DuplicateApplicationError, 'Normalized identity must be detected as a duplicate');
+    assert.strictEqual(await Candidate.countDocuments(), candidateCountBeforeDuplicate, 'Duplicate must not create another candidate');
+    console.log('✔ Test 4.8: Same-day duplicate with normalized contact details is blocked');
+
+    const concurrentInput = {
+      ...submittedRecords[1].input,
+      personalDetails: {
+        ...submittedRecords[1].input.personalDetails,
+        fullName: 'Concurrent Applicant',
+        email: 'concurrent.applicant@example.com',
+        mobileNumber: '9840777000',
+        aadhaarNumber: '777788889999',
+        panNumber: 'GHIJK7777G',
+      },
+    };
+    const concurrentCountBefore = await Candidate.countDocuments();
+    const concurrentResults = await Promise.all([
+      submitApplication(concurrentInput, validJpgBuffer, 'double-submit-a.jpg')
+        .then((result) => ({ success: true as const, result }), (error) => ({ success: false as const, error })),
+      submitApplication(concurrentInput, validJpgBuffer, 'double-submit-b.jpg')
+        .then((result) => ({ success: true as const, result }), (error) => ({ success: false as const, error })),
+    ]);
+    assert.strictEqual(concurrentResults.filter((result) => result.success).length, 1);
+    assert.strictEqual(
+      concurrentResults.filter((result) => !result.success && result.error instanceof DuplicateApplicationError).length,
+      1
+    );
+    assert.strictEqual(await Candidate.countDocuments(), concurrentCountBefore + 1);
+    const concurrentlyCreated = concurrentResults.find((result) => result.success);
+    assert.ok(concurrentlyCreated?.success);
+    const previousDay = getIstCalendarDayWindow(new Date(Date.now() - 24 * 60 * 60 * 1000));
+    const previousDayCandidate = await Candidate.findById(concurrentlyCreated.result.candidateId)
+      .select('+dailySubmissionKeys');
+    assert.ok(previousDayCandidate?.dailySubmissionKeys?.length);
+    await Candidate.updateOne(
+      { _id: concurrentlyCreated.result.candidateId },
+      {
+        $set: {
+          submittedAt: previousDay.start,
+          dailySubmissionKeys: previousDayCandidate.dailySubmissionKeys.map(
+            (key: string) => `${previousDay.dateKey}:${key.slice(key.indexOf(':') + 1)}`
+          ),
+        },
+      }
+    );
+    const followingDayResult = await submitApplication(concurrentInput, validJpgBuffer, 'following-day.jpg');
+    assert.strictEqual(await Candidate.countDocuments(), concurrentCountBefore + 2);
+    await deleteCandidate(concurrentlyCreated.result.candidateId);
+    await deleteCandidate(followingDayResult.candidateId);
+    console.log('✔ Test 4.9: Concurrent same-day submissions create only one candidate');
+    console.log('✔ Test 4.10: A new application is allowed on the following calendar day');
+
     // ------------------------------------------------------------------
     // TEST SUITE 5: PDF GENERATION TEST
     // ------------------------------------------------------------------
@@ -393,7 +507,7 @@ async function runTests() {
     // ------------------------------------------------------------------
     console.log('\n[SUITE 6] Candidate Deletion & Photo Storage Cleanup Tests');
 
-    // Test 6.1: Delete single candidate and verify only that record is removed
+    // Test 6.1: Soft-delete a candidate and verify its record and photo are retained
     const candidateToDelete = submittedRecords[0]; // Aravind Kumar
     const candidateBeforeDelete = await Candidate.findById(candidateToDelete.candidateId);
     assert.ok(candidateBeforeDelete, 'Target candidate must exist before deletion');
@@ -403,22 +517,44 @@ async function runTests() {
     assert.strictEqual(deleteResult.success, true, 'deleteCandidate must report success');
     assert.strictEqual(deleteResult.candidate?.id, candidateToDelete.candidateId);
 
-    // Verify target candidate is gone from MongoDB
+    // The full record and its stored photo must remain available for restoration.
     const candidateAfterDelete = await Candidate.findById(candidateToDelete.candidateId);
-    assert.strictEqual(candidateAfterDelete, null, 'Deleted candidate must not exist in MongoDB');
+    assert.ok(candidateAfterDelete, 'Soft-deleted candidate must remain in MongoDB');
+    assert.strictEqual(candidateAfterDelete.isDeleted, true);
+    assert.ok(candidateAfterDelete.deletedAt, 'Deletion timestamp must be recorded');
+    assert.strictEqual(candidateAfterDelete.deletedBy, 'HR');
 
-    // Verify candidate photo was deleted from storage when not shared
+    const activeAfterDelete = await getCandidates({});
+    const deletedAfterDelete = await getCandidates({}, true);
+    assert.strictEqual(
+      activeAfterDelete.candidates.some((candidate) => candidate._id === candidateToDelete.candidateId),
+      false,
+      'Soft-deleted candidate must be omitted from active queries'
+    );
+    assert.strictEqual(
+      deletedAfterDelete.candidates.filter((candidate) => candidate._id === candidateToDelete.candidateId).length,
+      1,
+      'Deleted candidate must appear only once in the deleted query'
+    );
+    const pageAfterDeletingLastPageRecord = await getCandidates({ page: 2, limit: 5 });
+    assert.strictEqual(pageAfterDeletingLastPageRecord.pagination.page, 1, 'Pagination must clamp to the previous available page');
+
     const photoAfterDelete = await getCandidatePhotograph(photoKeyToDelete);
-    assert.strictEqual(photoAfterDelete, null, 'Unshared candidate photo must be safely cleaned up from storage');
+    assert.ok(photoAfterDelete, 'Candidate photo must be retained for restoration');
 
-    // Verify all other 5 candidates remain intact in MongoDB
+    // Verify all candidate records remain intact in MongoDB.
     const remainingCount = await Candidate.countDocuments();
-    assert.strictEqual(remainingCount, 5, 'Exactly 5 remaining candidates must be preserved in MongoDB');
+    assert.strictEqual(remainingCount, 8, 'Soft deletion must not remove candidate records from MongoDB');
     for (let i = 1; i < submittedRecords.length; i++) {
       const remainingDoc = await Candidate.findById(submittedRecords[i].candidateId);
       assert.ok(remainingDoc, `Candidate ${submittedRecords[i].name} must still exist in MongoDB`);
     }
-    console.log('✔ Test 6.1: Single candidate deleted permanently; other candidates remain completely unaffected');
+    const restoreResult = await restoreCandidate(candidateToDelete.candidateId);
+    assert.strictEqual(restoreResult.success, true, 'Candidate restore must succeed');
+    const restoredCandidates = await getCandidates({ search: candidateToDelete.applicationId });
+    assert.strictEqual(restoredCandidates.candidates.length, 1, 'Restore must not create duplicate candidate records');
+    assert.strictEqual(restoredCandidates.candidates[0]._id, candidateToDelete.candidateId);
+    console.log('✔ Test 6.1: Soft deletion preserves candidate data and restore returns one active record');
 
     // Test 6.2: Shared photo preservation - photo is NOT deleted while another candidate uses it
     const sharedPhotoSave = await saveCandidatePhotograph(validJpgBuffer, 'shared-photo.jpg');
@@ -488,10 +624,11 @@ async function runTests() {
     const deleteBetaResult = await deleteCandidate(candidateBeta._id.toString());
     assert.strictEqual(deleteBetaResult.success, true);
 
-    // Now the shared photo should be safely deleted
+    // Soft deletion never removes shared files; they remain available to restore either candidate.
     const photoFinallyDeleted = await getCandidatePhotograph(sharedPhotoKey);
-    assert.strictEqual(photoFinallyDeleted, null, 'Shared photo must be cleaned up once the last referencing candidate is deleted');
-    console.log('✔ Test 6.2: Shared photo safely preserved until all referencing candidates are deleted');
+    assert.ok(photoFinallyDeleted, 'Shared photo must remain available after soft deletion');
+    await deleteCandidatePhotograph(sharedPhotoKey);
+    console.log('✔ Test 6.2: Shared photo remains available after soft deletion');
 
     // Test 6.3: Server-side ID validation
     const invalidFormatDelete = await deleteCandidate('invalid-id-format');
@@ -809,6 +946,7 @@ async function runTests() {
       educationDetails: { highestQualification: 'MBA', institutionName: 'PSG College', passingYear: '2021' },
       employmentDetails: { hasPreviousExperience: false },
       preferredJobRole: 'NIDHI',
+      preferredJobLocation: 'Coimbatore',
       referenceDetails: { referralSource: 'Walk-in Direct' },
       declarationAccepted: true,
     };
@@ -827,6 +965,7 @@ async function runTests() {
     assert.ok(savedDocxCandidate!.resumeStorageKey);
     assert.strictEqual(savedDocxCandidate!.resumeFileName, 'swetha_profile.docx');
     assert.strictEqual(savedDocxCandidate!.resumeMimeType, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    assert.strictEqual(savedDocxCandidate!.preferredJobLocation, 'Coimbatore');
 
     const retrievedDocxResume = await getCandidateResume(savedDocxCandidate!.resumeStorageKey!);
     assert.ok(retrievedDocxResume);
@@ -857,6 +996,7 @@ async function runTests() {
     const swethaRow = rows.find((r) => r['Application ID'] === savedDocxCandidate!.applicationId);
     assert.ok(swethaRow, 'New DOCX candidate row must be present in Excel export');
     assert.strictEqual(swethaRow['Resume'], 'swetha_profile.docx', 'DOCX candidate must display resume filename in Excel');
+    assert.strictEqual(swethaRow['Preferred Location'], 'Coimbatore', 'Preferred job location must appear in Excel export');
     console.log('✔ Test 8.6: Excel export contains Resume column with NIL for legacy candidates and filename for new candidates');
 
     // 8.7 PDF Generation for New Candidate with Resume
@@ -883,17 +1023,27 @@ async function runTests() {
     assert.ok(filterNidhiResult.candidates.length >= 2, 'NIDHI filter returns both old and new candidates');
     console.log('✔ Test 8.8: Old and new candidates coexist seamlessly in dashboard, search, filter, and pagination');
 
-    // 8.9 Candidate Deletion Cleans Up Resume File
+    // 8.9 Candidate Deletion Preserves Resume File
     const resumeKeyToDelete = savedDocxCandidate!.resumeStorageKey!;
     const deleteCandidateResult = await deleteCandidate(String(savedDocxCandidate!._id));
     assert.strictEqual(deleteCandidateResult.success, true);
 
     const resumeCandidateAfterDelete = await Candidate.findById(savedDocxCandidate!._id);
-    assert.strictEqual(resumeCandidateAfterDelete, null, 'Candidate must be deleted from MongoDB');
+    assert.ok(resumeCandidateAfterDelete, 'Candidate record must be retained in MongoDB');
+    assert.strictEqual(resumeCandidateAfterDelete.isDeleted, true);
 
     const resumeAfterDelete = await getCandidateResume(resumeKeyToDelete);
-    assert.strictEqual(resumeAfterDelete, null, 'Resume file must be cleaned up from storage upon deletion');
-    console.log('✔ Test 8.9: Candidate deletion cleans up candidate resume from storage without affecting other candidates');
+    assert.ok(resumeAfterDelete, 'Resume file must remain available for restoration');
+    const exportAfterDelete = await exportCandidatesToExcel({});
+    const exportedAfterDelete = XLSX.utils.sheet_to_json(
+      XLSX.read(exportAfterDelete, { type: 'buffer' }).Sheets['Candidates']
+    ) as any[];
+    assert.strictEqual(
+      exportedAfterDelete.some((row) => row['Application ID'] === savedDocxCandidate!.applicationId),
+      false,
+      'Soft-deleted candidate must not appear in active exports'
+    );
+    console.log('✔ Test 8.9: Soft deletion preserves candidate record and resume file');
 
     console.log('\n==================================================');
     console.log('ALL TESTS PASSED WITH 100% SUCCESS!');

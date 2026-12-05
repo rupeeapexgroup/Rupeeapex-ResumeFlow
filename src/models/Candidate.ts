@@ -1,7 +1,9 @@
 import mongoose, { Schema, Document } from 'mongoose';
 import { CandidateRecord, PreferredJobRole, ApplicationStatus } from '@/types';
 
-export interface ICandidate extends Omit<CandidateRecord, '_id'>, Document {}
+export interface ICandidate extends Omit<CandidateRecord, '_id'>, Document {
+  dailySubmissionKeys?: string[];
+}
 
 const PersonalDetailsSchema = new Schema(
   {
@@ -139,6 +141,11 @@ const CandidateSchema = new Schema<ICandidate>(
       index: true,
       trim: true,
     },
+    dailySubmissionKeys: {
+      type: [String],
+      select: false,
+      default: undefined,
+    },
     personalDetails: { type: PersonalDetailsSchema, required: true },
     familyDetails: { type: FamilyDetailsSchema, default: {} },
     contactDetails: { type: ContactDetailsSchema, default: {} },
@@ -152,6 +159,10 @@ const CandidateSchema = new Schema<ICandidate>(
       index: true,
     },
     preferredJobRoleOther: {
+      type: String,
+      trim: true,
+    },
+    preferredJobLocation: {
       type: String,
       trim: true,
     },
@@ -210,6 +221,18 @@ const CandidateSchema = new Schema<ICandidate>(
       type: Number,
       default: 0,
     },
+    isDeleted: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    deletedAt: {
+      type: Date,
+    },
+    deletedBy: {
+      type: String,
+      trim: true,
+    },
     submittedAt: {
       type: Date,
       default: Date.now,
@@ -231,5 +254,6 @@ CandidateSchema.index({
   applicationId: 'text',
 });
 CandidateSchema.index({ preferredJobRole: 1, applicationStatus: 1, submittedAt: -1 });
+CandidateSchema.index({ dailySubmissionKeys: 1 }, { unique: true, sparse: true });
 
 export const Candidate = mongoose.models.Candidate || mongoose.model<ICandidate>('Candidate', CandidateSchema);

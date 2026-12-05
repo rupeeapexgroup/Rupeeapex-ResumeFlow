@@ -24,6 +24,7 @@ export async function GET(req: NextRequest) {
   const limit = parseInt(searchParams.get('limit') || '10', 10);
   const sortBy = searchParams.get('sortBy') || undefined;
   const sortOrder = (searchParams.get('sortOrder') as 'asc' | 'desc') || 'desc';
+  const includeDeleted = searchParams.get('deleted') === 'true';
 
   try {
     const result = await getCandidates({
@@ -42,7 +43,7 @@ export async function GET(req: NextRequest) {
       limit,
       sortBy,
       sortOrder,
-    });
+    }, includeDeleted);
 
     return NextResponse.json(result);
   } catch (err: any) {

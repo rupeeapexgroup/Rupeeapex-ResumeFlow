@@ -4,6 +4,8 @@ import React, { useState, useRef, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
+  DUPLICATE_APPLICATION_CODE,
+  DUPLICATE_APPLICATION_MESSAGE,
   PREFERRED_JOB_ROLES,
   EDUCATION_QUALIFICATIONS,
   BLOOD_Group,
@@ -126,6 +128,7 @@ export default function CandidateApplyPage() {
     },
     preferredJobRole: '' as any,
     preferredJobRoleOther: '',
+    preferredJobLocation: '',
     referenceDetails: {
       referralSource: 'Walk-in Direct' as any,
       referrerName: '',
@@ -146,7 +149,7 @@ export default function CandidateApplyPage() {
   const [errorPopup, setErrorPopup] = useState<{
     title: string;
     message: string;
-    type?: 'validation' | 'network' | 'photo' | 'server' | 'database' | 'general';
+    type?: 'validation' | 'network' | 'photo' | 'server' | 'database' | 'general' | 'duplicate';
   } | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [validatedSteps, setValidatedSteps] = useState<Record<number, boolean>>({});
@@ -155,7 +158,7 @@ export default function CandidateApplyPage() {
   const showPopupError = (
     message: string,
     title = 'Please Check Details',
-    type: 'validation' | 'network' | 'photo' | 'server' | 'database' | 'general' = 'general'
+    type: 'validation' | 'network' | 'photo' | 'server' | 'database' | 'general' | 'duplicate' = 'general'
   ) => {
     setErrorPopup({ title, message, type });
   };
@@ -1159,6 +1162,16 @@ export default function CandidateApplyPage() {
       }
 
       if (!res.ok) {
+        if (res.status === 409 && data?.code === DUPLICATE_APPLICATION_CODE) {
+          showPopupError(
+            DUPLICATE_APPLICATION_MESSAGE,
+            'Application Already Submitted',
+            'duplicate'
+          );
+          setSubmitting(false);
+          return;
+        }
+
         // HTTP 413 Payload Too Large (Oversized photo or resume)
         if (res.status === 413) {
           const isResume = /resume|cv|document/i.test(data?.error || '');
@@ -1337,7 +1350,7 @@ export default function CandidateApplyPage() {
           }}
         >
           <div
-            className="bg-white rounded-3xl shadow-2xl border border-red-100 max-w-sm sm:max-w-md w-full p-6 sm:p-7 text-center relative my-auto animate-scaleUp"
+            className={`bg-white rounded-3xl shadow-2xl border ${errorPopup.type === 'duplicate' ? 'border-emerald-100' : 'border-red-100'} max-w-sm sm:max-w-md w-full p-6 sm:p-7 text-center relative my-auto animate-scaleUp`}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Top Close Icon Button */}
@@ -1352,7 +1365,9 @@ export default function CandidateApplyPage() {
 
             {/* Error Type Icon */}
             <div
-              className={`w-14 h-14 rounded-full mx-auto flex items-center justify-center mb-4 shadow-sm ${errorPopup.type === 'network'
+              className={`w-14 h-14 rounded-full mx-auto flex items-center justify-center mb-4 shadow-sm ${errorPopup.type === 'duplicate'
+                  ? 'bg-emerald-100 text-[#006B3C]'
+                  : errorPopup.type === 'network'
                   ? 'bg-amber-100 text-amber-700'
                   : errorPopup.type === 'photo'
                     ? 'bg-orange-100 text-orange-700'
@@ -1361,7 +1376,9 @@ export default function CandidateApplyPage() {
                       : 'bg-red-100 text-red-600'
                 }`}
             >
-              {errorPopup.type === 'network' ? (
+              {errorPopup.type === 'duplicate' ? (
+                <CheckCircle2 className="w-7 h-7" />
+              ) : errorPopup.type === 'network' ? (
                 <WifiOff className="w-7 h-7" />
               ) : errorPopup.type === 'photo' ? (
                 <Camera className="w-7 h-7" />
@@ -1388,7 +1405,7 @@ export default function CandidateApplyPage() {
               onClick={closePopupError}
               className="w-full py-3 px-5 bg-[#006B3C] hover:bg-[#005530] text-white font-bold rounded-xl text-xs sm:text-sm transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-[#006B3C] focus:ring-offset-2 active:scale-[0.98]"
             >
-              OK, Got It
+              {errorPopup.type === 'duplicate' ? 'OK' : 'OK, Got It'}
             </button>
           </div>
         </div>
@@ -3701,6 +3718,26 @@ export default function CandidateApplyPage() {
                       {fieldErrors['preferredJobRole']}
                     </p>
                   )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="preferredJobLocation"
+                    className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2"
+                  >
+                    Preferred Job Location <span className="text-slate-400 normal-case font-medium">(Optional)</span>
+                  </label>
+                  <input
+                    id="preferredJobLocation"
+                    name="preferredJobLocation"
+                    type="text"
+                    placeholder="Enter your preferred city or location"
+                    value={formData.preferredJobLocation}
+                    onChange={(e) =>
+                      setFormData((prev) => ({ ...prev, preferredJobLocation: e.target.value }))
+                    }
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-[#006B3C] focus:outline-none"
+                  />
                 </div>
 
                 {/* Conditional input when "OTHER" is selected */}

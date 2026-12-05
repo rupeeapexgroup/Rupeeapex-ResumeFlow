@@ -611,6 +611,10 @@ export default function CandidateDetailPage() {
                   <dd className="font-semibold text-amber-800 text-sm">{formatNil(candidate.preferredJobRoleOther)}</dd>
                 </div>
               )}
+              <div>
+                <dt className="text-slate-400">Preferred Job Location</dt>
+                <dd className="font-semibold text-slate-900 text-sm">{formatNil(candidate.preferredJobLocation)}</dd>
+              </div>
             </dl>
           </div>
 
@@ -779,9 +783,7 @@ export default function CandidateDetailPage() {
                     <h3 className="text-base font-bold text-slate-900">
                       Delete Candidate Application
                     </h3>
-                    <p className="text-xs text-slate-500">
-                      Permanent Record Deletion
-                    </p>
+                    <p className="text-xs text-slate-500">Move to Deleted Candidates</p>
                   </div>
                 </div>
 
@@ -796,7 +798,7 @@ export default function CandidateDetailPage() {
                 </div>
 
                 <p className="text-xs text-slate-700 leading-relaxed font-medium">
-                  Are you sure you want to permanently delete this candidate application?
+                  Are you sure you want to delete this candidate?
                 </p>
 
                 {deleteError && (

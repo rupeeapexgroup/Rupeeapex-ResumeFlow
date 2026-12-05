@@ -49,7 +49,7 @@ export function RecentApplicationsTable({ initialCandidates }: RecentApplication
       // Remove candidate from local list
       setCandidates((prev) => prev.filter((c) => c._id !== candidateToDelete.id));
       setCandidateToDelete(null);
-      setDeleteSuccessMessage('Candidate application deleted successfully.');
+      setDeleteSuccessMessage('Candidate moved to Deleted Candidates.');
       setTimeout(() => setDeleteSuccessMessage(null), 5000);
       router.refresh();
     } catch (err: any) {
@@ -255,9 +255,7 @@ export function RecentApplicationsTable({ initialCandidates }: RecentApplication
                   <h3 className="text-base font-bold text-slate-900">
                     Delete Candidate Application
                   </h3>
-                  <p className="text-xs text-slate-500">
-                    Permanent Record Deletion
-                  </p>
+                  <p className="text-xs text-slate-500">Move to Deleted Candidates</p>
                 </div>
               </div>
 
@@ -272,7 +270,7 @@ export function RecentApplicationsTable({ initialCandidates }: RecentApplication
               </div>
 
               <p className="text-xs text-slate-700 leading-relaxed font-medium">
-                Are you sure you want to permanently delete this candidate application?
+                Are you sure you want to delete this candidate?
               </p>
 
               {deleteErrorMessage && (

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { candidateApplicationSchema, calculateExactAge } from '@/lib/validation';
-import { submitApplication } from '@/services/candidateService';
+import { DuplicateApplicationError, submitApplication } from '@/services/candidateService';
 import { validateImageMagicBytes, validateResumeMagicBytes } from '@/lib/storage';
+import { DUPLICATE_APPLICATION_CODE, DUPLICATE_APPLICATION_MESSAGE } from '@/lib/constants';
 
 // Simple in-memory rate limiting map for public applications
 const ipSubmissionTracker = new Map<string, { count: number; resetAt: number }>();
@@ -150,6 +151,17 @@ export async function POST(req: NextRequest) {
       candidateId: result.candidateId,
     });
   } catch (err: any) {
+    if (err instanceof DuplicateApplicationError) {
+      return NextResponse.json(
+        {
+          code: DUPLICATE_APPLICATION_CODE,
+          error: DUPLICATE_APPLICATION_MESSAGE,
+          message: DUPLICATE_APPLICATION_MESSAGE,
+        },
+        { status: 409 }
+      );
+    }
+
     console.error('Candidate submission error:', err);
     const isConnErr =
       /ECONNREFUSED|ServerSelection|timed out|buffering timed out/i.test(err?.name || '') ||

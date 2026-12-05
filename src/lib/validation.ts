@@ -128,6 +128,7 @@ export const candidateApplicationSchema = z
       { required_error: 'Please select your PREFERRED JOB ROLE' }
     ),
     preferredJobRoleOther: z.string().optional().or(z.literal('')),
+    preferredJobLocation: z.string().optional().or(z.literal('')),
     referenceDetails: z.object({
       referralSource: z.enum(['Walk-in Direct', 'Friend', 'Reference', 'Advertisement', 'Other'], {
         required_error: 'Please specify how you came to know about this job',

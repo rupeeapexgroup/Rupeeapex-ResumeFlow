@@ -105,6 +105,7 @@ export interface CandidateRecord {
   employmentDetails: EmploymentDetails;
   preferredJobRole: PreferredJobRole;
   preferredJobRoleOther?: string;
+  preferredJobLocation?: string;
   referenceDetails: ReferenceDetails;
   photographStorageKey: string;
   photographFileName?: string;
@@ -119,6 +120,9 @@ export interface CandidateRecord {
   isRepeatApplicant?: boolean;
   previousApplicationId?: string;
   previousApplicationsCount?: number;
+  isDeleted?: boolean;
+  deletedAt?: Date | string;
+  deletedBy?: string;
   submittedAt: Date | string;
   updatedAt: Date | string;
 }

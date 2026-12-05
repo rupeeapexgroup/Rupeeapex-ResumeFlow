@@ -107,6 +107,7 @@ interface FormDataModel {
   };
   preferredJobRole: 'GOLD' | 'NIDHI' | 'MFI' | 'CHIT' | 'INSURANCE' | 'OTHER' | '';
   preferredJobRoleOther: string;
+  preferredJobLocation: string;
   referenceDetails: {
     referralSource: 'Walk-in Direct' | 'Friend' | 'Reference' | 'Advertisement' | 'Other';
     referrerName: string;
@@ -299,6 +300,7 @@ async function runTests() {
       },
       preferredJobRole: '',
       preferredJobRoleOther: '',
+      preferredJobLocation: '',
       referenceDetails: {
         referralSource: 'Walk-in Direct',
         referrerName: '',
@@ -458,6 +460,7 @@ async function runTests() {
 
     // SCENARIO 10: Complete all five stages and submit successfully
     testFormData.preferredJobRole = 'NIDHI';
+    testFormData.preferredJobLocation = 'Chennai';
     testFormData.declarationAccepted = true;
     testResumeFile = Buffer.from('%PDF-1.4 Mock resume content for testing 5-stage progressive application flow');
     const resumeFileName = 'kavitha-resume.pdf';
@@ -474,6 +477,14 @@ async function runTests() {
       },
     });
     assert.strictEqual(fullValidation.success, true, 'Full 5-stage application payload passes Zod validation');
+    assert.strictEqual(
+      candidateApplicationSchema.safeParse({
+        ...fullValidation.data,
+        preferredJobLocation: '',
+      }).success,
+      true,
+      'Preferred job location may be submitted empty'
+    );
 
     // Execute submission to database
     const submitResult = await submitApplication(
@@ -520,6 +531,7 @@ async function runTests() {
 
     // Stage 5 fields
     assert.strictEqual(savedDoc.preferredJobRole, 'NIDHI');
+    assert.strictEqual(savedDoc.preferredJobLocation, 'Chennai');
     assert.strictEqual(savedDoc.referenceDetails?.referralSource, 'Walk-in Direct');
     assert.ok(savedDoc.resumeStorageKey, 'Resume storage key saved');
     assert.strictEqual(savedDoc.resumeFileName, 'kavitha-resume.pdf');

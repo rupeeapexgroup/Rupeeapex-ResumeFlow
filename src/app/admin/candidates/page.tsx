@@ -13,6 +13,7 @@ import {
   ChevronRight,
   Filter,
   Trash2,
+  RotateCcw,
   AlertTriangle,
   CheckCircle2,
   X,
@@ -22,8 +23,16 @@ import {
 
 export default function AdminCandidatesPage() {
   const [candidates, setCandidates] = useState<any[]>([]);
+  const [deletedCandidates, setDeletedCandidates] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [deletedLoading, setDeletedLoading] = useState(true);
   const [pagination, setPagination] = useState({
+    total: 0,
+    page: 1,
+    limit: 10,
+    totalPages: 1,
+  });
+  const [deletedPagination, setDeletedPagination] = useState({
     total: 0,
     page: 1,
     limit: 10,
@@ -52,6 +61,7 @@ export default function AdminCandidatesPage() {
     fullName: string;
   } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
   const [deleteSuccessMessage, setDeleteSuccessMessage] = useState<string | null>(null);
   const [deleteErrorMessage, setDeleteErrorMessage] = useState<string | null>(null);
 
@@ -71,10 +81,10 @@ export default function AdminCandidatesPage() {
       }
 
       setCandidateToDelete(null);
-      setDeleteSuccessMessage('Candidate application deleted successfully.');
+      setDeleteSuccessMessage('Candidate moved to Deleted Candidates.');
       setTimeout(() => setDeleteSuccessMessage(null), 5000);
-      // Refresh candidate list
       fetchCandidates(pagination.page);
+      fetchCandidates(deletedPagination.page, true);
     } catch (err: any) {
       setDeleteErrorMessage(err?.message || 'An error occurred while deleting candidate.');
     } finally {
@@ -82,12 +92,14 @@ export default function AdminCandidatesPage() {
     }
   };
 
-  const fetchCandidates = useCallback(async (pageToLoad = 1) => {
-    setLoading(true);
+  const fetchCandidates = useCallback(async (pageToLoad = 1, includeDeleted = false) => {
+    if (includeDeleted) setDeletedLoading(true);
+    else setLoading(true);
     try {
       const params = new URLSearchParams();
       params.set('page', String(pageToLoad));
       params.set('limit', '10');
+      if (includeDeleted) params.set('deleted', 'true');
 
       if (search.trim()) params.set('search', search.trim());
       if (selectedRole !== 'ALL') params.set('role', selectedRole);
@@ -116,14 +128,38 @@ export default function AdminCandidatesPage() {
       }
 
       const data = await res.json();
-      setCandidates(data.candidates || []);
-      setPagination(data.pagination || { total: 0, page: 1, limit: 10, totalPages: 1 });
+      if (includeDeleted) {
+        setDeletedCandidates(data.candidates || []);
+        setDeletedPagination(data.pagination || { total: 0, page: 1, limit: 10, totalPages: 1 });
+      } else {
+        setCandidates(data.candidates || []);
+        setPagination(data.pagination || { total: 0, page: 1, limit: 10, totalPages: 1 });
+      }
     } catch (err) {
-      console.error('Error fetching candidates:', err);
+      console.error(`Error fetching ${includeDeleted ? 'deleted ' : ''}candidates:`, err);
     } finally {
-      setLoading(false);
+      if (includeDeleted) setDeletedLoading(false);
+      else setLoading(false);
     }
   }, [search, selectedRole, selectedEducation, selectedExperience, applicantType, selectedAge, selectedGender, dateRange, startDate, endDate]);
+
+  const handleRestoreCandidate = async (id: string) => {
+    setRestoringId(id);
+    try {
+      const res = await fetch(`/api/candidates/${id}/restore`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to restore candidate.');
+      setDeleteSuccessMessage('Candidate restored successfully.');
+      setTimeout(() => setDeleteSuccessMessage(null), 5000);
+      fetchCandidates(pagination.page);
+      fetchCandidates(deletedPagination.page, true);
+    } catch (err: any) {
+      console.error('Error restoring candidate:', err);
+      alert(err?.message || 'Failed to restore candidate.');
+    } finally {
+      setRestoringId(null);
+    }
+  };
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -137,6 +173,7 @@ export default function AdminCandidatesPage() {
 
   useEffect(() => {
     fetchCandidates(1);
+    fetchCandidates(1, true);
   }, [fetchCandidates]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -645,30 +682,184 @@ export default function AdminCandidatesPage() {
             </div>
 
             {/* Pagination Controls */}
-            {pagination.totalPages > 1 && (
-              <div className="p-4 border-t border-slate-200 flex items-center justify-between text-xs">
+            <div className="p-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-1.5">
                 <button
-                  disabled={pagination.page <= 1}
+                  disabled={pagination.page <= 1 || loading}
+                  onClick={() => fetchCandidates(1)}
+                  aria-label="First page"
+                  className="px-3 py-1.5 border border-slate-300 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50"
+                >
+                  &lt;&lt;
+                </button>
+                <button
+                  disabled={pagination.page <= 1 || loading}
                   onClick={() => fetchCandidates(pagination.page - 1)}
                   className="inline-flex items-center gap-1 px-3 py-1.5 border border-slate-300 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50"
                 >
                   <ChevronLeft className="w-4 h-4" />
                   <span>Previous</span>
                 </button>
-                <span className="text-slate-600">
-                  Page <strong>{pagination.page}</strong> of <strong>{pagination.totalPages}</strong>
-                </span>
                 <button
-                  disabled={pagination.page >= pagination.totalPages}
+                  disabled={pagination.page >= pagination.totalPages || loading}
                   onClick={() => fetchCandidates(pagination.page + 1)}
                   className="inline-flex items-center gap-1 px-3 py-1.5 border border-slate-300 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50"
                 >
                   <span>Next</span>
                   <ChevronRight className="w-4 h-4" />
                 </button>
+                <button
+                  disabled={pagination.page >= pagination.totalPages || loading}
+                  onClick={() => fetchCandidates(pagination.totalPages)}
+                  aria-label="Last page"
+                  className="px-3 py-1.5 border border-slate-300 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50"
+                >
+                  &gt;&gt;
+                </button>
               </div>
-            )}
+              <span className="text-slate-600">
+                Page <strong>{pagination.page}</strong> of <strong>{pagination.totalPages}</strong>
+              </span>
+            </div>
           </div>
+
+          <section className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">Deleted Candidates</h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  {deletedPagination.total} candidate records retained
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => fetchCandidates(deletedPagination.page, true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-colors"
+                disabled={deletedLoading}
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${deletedLoading ? 'animate-spin' : ''}`} />
+                <span>Refresh</span>
+              </button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase font-semibold">
+                  <tr>
+                    <th className="px-4 py-3.5">Application ID</th>
+                    <th className="px-4 py-3.5">Candidate Name</th>
+                    <th className="px-4 py-3.5">Mobile Number</th>
+                    <th className="px-4 py-3.5">Preferred Job Role</th>
+                    <th className="px-4 py-3.5">Deleted On</th>
+                    <th className="px-4 py-3.5">Resume</th>
+                    <th className="px-4 py-3.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {deletedLoading ? (
+                    <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-400">Loading deleted candidates...</td></tr>
+                  ) : deletedCandidates.length === 0 ? (
+                    <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-500">No deleted candidates.</td></tr>
+                  ) : deletedCandidates.map((candidate) => (
+                    <tr key={candidate._id} className="hover:bg-slate-50 transition-colors">
+                      <td className="px-4 py-3.5 font-mono font-bold text-[#006B3C]">
+                        <Link href={`/admin/candidates/${candidate._id}`} className="hover:underline">
+                          {candidate.applicationId}
+                        </Link>
+                      </td>
+                      <td className="px-4 py-3.5 font-semibold text-slate-900">
+                        {candidate.personalDetails?.fullName || 'NIL'}
+                      </td>
+                      <td className="px-4 py-3.5 text-slate-600">
+                        {candidate.personalDetails?.mobileNumber || 'NIL'}
+                      </td>
+                      <td className="px-4 py-3.5 text-slate-600">
+                        {candidate.preferredJobRole || 'NIL'}
+                      </td>
+                      <td className="px-4 py-3.5 text-slate-500 whitespace-nowrap">
+                        {candidate.deletedAt
+                          ? new Date(candidate.deletedAt).toLocaleDateString('en-IN', {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric',
+                            })
+                          : 'NIL'}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        {candidate.resumeStorageKey ? (
+                          <a
+                            href={`/api/candidates/${candidate._id}/resume`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[#006B3C] hover:underline font-semibold"
+                          >
+                            View
+                          </a>
+                        ) : 'NIL'}
+                      </td>
+                      <td className="px-4 py-3.5 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <Link
+                            href={`/admin/candidates/${candidate._id}`}
+                            className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 font-medium"
+                          >
+                            View
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => handleRestoreCandidate(candidate._id)}
+                            disabled={restoringId === candidate._id}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-[#006B3C] border border-emerald-200 rounded-lg font-semibold disabled:opacity-50"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            {restoringId === candidate._id ? 'Restoring...' : 'Restore'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="p-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-1.5">
+                <button
+                  disabled={deletedPagination.page <= 1 || deletedLoading}
+                  onClick={() => fetchCandidates(1, true)}
+                  aria-label="First deleted candidates page"
+                  className="px-3 py-1.5 border border-slate-300 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50"
+                >
+                  &lt;&lt;
+                </button>
+                <button
+                  disabled={deletedPagination.page <= 1 || deletedLoading}
+                  onClick={() => fetchCandidates(deletedPagination.page - 1, true)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 border border-slate-300 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>Previous</span>
+                </button>
+                <button
+                  disabled={deletedPagination.page >= deletedPagination.totalPages || deletedLoading}
+                  onClick={() => fetchCandidates(deletedPagination.page + 1, true)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 border border-slate-300 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+                <button
+                  disabled={deletedPagination.page >= deletedPagination.totalPages || deletedLoading}
+                  onClick={() => fetchCandidates(deletedPagination.totalPages, true)}
+                  aria-label="Last deleted candidates page"
+                  className="px-3 py-1.5 border border-slate-300 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50"
+                >
+                  &gt;&gt;
+                </button>
+              </div>
+              <span className="text-slate-600">
+                Page <strong>{deletedPagination.page}</strong> of <strong>{deletedPagination.totalPages}</strong>
+              </span>
+            </div>
+          </section>
         </div>
 
         {/* Delete Confirmation Modal */}
@@ -684,9 +875,7 @@ export default function AdminCandidatesPage() {
                     <h3 className="text-base font-bold text-slate-900">
                       Delete Candidate Application
                     </h3>
-                    <p className="text-xs text-slate-500">
-                      Permanent Record Deletion
-                    </p>
+                    <p className="text-xs text-slate-500">Move to Deleted Candidates</p>
                   </div>
                 </div>
 
@@ -701,7 +890,7 @@ export default function AdminCandidatesPage() {
                 </div>
 
                 <p className="text-xs text-slate-700 leading-relaxed font-medium">
-                  Are you sure you want to permanently delete this candidate application?
+                  Are you sure you want to delete this candidate?
                 </p>
 
                 {deleteErrorMessage && (

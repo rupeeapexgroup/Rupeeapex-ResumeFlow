@@ -479,6 +479,14 @@ export async function generateCandidatePdf(candidate: CandidateRecord): Promise<
     currentY,
     { label1Width: 92, label2Width: 90 }
   );
+  currentY = drawAlignedRow(
+    'Preferred Job Location',
+    candidate.preferredJobLocation || 'NIL',
+    '',
+    '',
+    currentY,
+    { label1Width: 92 }
+  );
   currentY -= 4;
 
   // 10. Section 7: Other Details & Reference

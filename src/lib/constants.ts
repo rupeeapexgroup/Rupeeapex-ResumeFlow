@@ -1,5 +1,8 @@
 import { PreferredJobRole, ApplicationStatus } from '@/types';
 
+export const DUPLICATE_APPLICATION_CODE = 'DUPLICATE_APPLICATION_TODAY';
+export const DUPLICATE_APPLICATION_MESSAGE = 'You already submitted the form today. Thank you!';
+
 export const PREFERRED_JOB_ROLES: PreferredJobRole[] = [
   'GOLD',
   'NIDHI',

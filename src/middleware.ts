@@ -1,12 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { jwtVerify } from 'jose';
-
-const SESSION_COOKIE_NAME = 'resumeflow_session';
-
-function getSessionSecret(): Uint8Array {
-  const secret = process.env.SESSION_SECRET || 'resumeflow_rupeeapex_super_secure_jwt_session_secret_32chars!';
-  return new TextEncoder().encode(secret);
-}
+import { getSessionSecret, SESSION_COOKIE_NAME } from '@/lib/sessionConfig';
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
