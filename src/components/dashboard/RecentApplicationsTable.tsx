@@ -270,7 +270,7 @@ export function RecentApplicationsTable({ initialCandidates }: RecentApplication
               </div>
 
               <p className="text-xs text-slate-700 leading-relaxed font-medium">
-                Are you sure you want to delete this candidate?
+                Are you sure you want to move this candidate to Deleted Candidates?
               </p>
 
               {deleteErrorMessage && (

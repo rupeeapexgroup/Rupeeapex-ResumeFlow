@@ -12,7 +12,13 @@ import {
   MARITAL_STATUSES,
   REFERRAL_SOURCES,
 } from '@/lib/constants';
-import { calculateExactAge } from '@/lib/validation';
+import {
+  AADHAAR_ERROR_MESSAGE,
+  PAN_ERROR_MESSAGE,
+  calculateExactAge,
+  isValidAadhaar,
+  isValidPan,
+} from '@/lib/validation';
 import {
   User,
   Users,
@@ -295,16 +301,21 @@ export default function CandidateApplyPage() {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.toString().trim())) return 'Enter a valid Email Address.';
         return null;
 
-      case 'aadhaarNumber':
-        if (!value || !value.toString().trim()) return 'Aadhaar Number is mandatory.';
-        if (!/^\d{12}$/.test(value.toString().trim())) return 'Enter a valid 12-digit Aadhaar Number.';
-        return null;
-
-      case 'panNumber':
-        if (value && value.toString().trim() && !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/i.test(value.toString().trim())) {
-          return 'Enter a valid 10-character PAN Number (e.g. ABCDE1234F).';
+      case 'aadhaarNumber': {
+        const rawAadhaar = (value ?? '').toString();
+        if (!rawAadhaar.trim() || !isValidAadhaar(rawAadhaar)) {
+          return AADHAAR_ERROR_MESSAGE;
         }
         return null;
+      }
+
+      case 'panNumber': {
+        const rawPan = (value ?? '').toString();
+        if (rawPan.length > 0 && !isValidPan(rawPan)) {
+          return PAN_ERROR_MESSAGE;
+        }
+        return null;
+      }
 
       case 'ifscCode':
         if (value && value.toString().trim() && !/^[A-Z]{4}0[A-Z0-9]{6}$/i.test(value.toString().trim())) {
@@ -2076,12 +2087,13 @@ export default function CandidateApplyPage() {
                     id="aadhaarNumber"
                     name="aadhaarNumber"
                     type="text"
+                    inputMode="numeric"
                     required
                     maxLength={12}
                     placeholder="12-digit Aadhaar number"
                     value={formData.personalDetails.aadhaarNumber}
                     onChange={(e) => {
-                      const val = e.target.value.replace(/\D/g, '');
+                      const val = e.target.value.replace(/\D/g, '').slice(0, 12);
                       setFormData((prev) => ({
                         ...prev,
                         personalDetails: {

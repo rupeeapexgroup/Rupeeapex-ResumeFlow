@@ -9,6 +9,7 @@ import {
   saveCandidateResume,
 } from '@/lib/storage';
 import { CandidateApplicationInput } from '@/lib/validation';
+import { maskAadhaar, maskPan } from '@/lib/formatters';
 import { DashboardStats, PreferredJobRole, ApplicationStatus, CandidateRecord } from '@/types';
 import { DUPLICATE_APPLICATION_CODE, DUPLICATE_APPLICATION_MESSAGE } from '@/lib/constants';
 
@@ -444,6 +445,13 @@ export async function getCandidates(params: CandidateFilterParams, includeDelete
     candidates: (candidates as any[]).map((c) => ({
       ...c,
       _id: String(c._id),
+      personalDetails: c.personalDetails
+        ? {
+            ...c.personalDetails,
+            aadhaarNumber: maskAadhaar(c.personalDetails.aadhaarNumber),
+            panNumber: maskPan(c.personalDetails.panNumber),
+          }
+        : c.personalDetails,
       submittedAt: c.submittedAt ? new Date(c.submittedAt).toISOString() : new Date().toISOString(),
       updatedAt: c.updatedAt ? new Date(c.updatedAt).toISOString() : new Date().toISOString(),
     })),
@@ -589,7 +597,7 @@ export async function restoreCandidate(
   const query = isObjectId ? { _id: cleanId } : { applicationId: cleanId };
   const restored = await Candidate.updateOne(
     { ...query, isDeleted: true },
-    { $set: { isDeleted: false } }
+    { $set: { isDeleted: false }, $unset: { deletedAt: '', deletedBy: '' } }
   );
   if (restored.modifiedCount === 1) return { success: true };
 
