@@ -109,6 +109,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+  
     // Validate Resume file size & format
     const MAX_RESUME_BYTES = 5 * 1024 * 1024; // 5 MB
     if (resumeFile.size > MAX_RESUME_BYTES) {
@@ -118,6 +119,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+  
     const resumeArrayBuffer = await resumeFile.arrayBuffer();
     const resumeBuffer = Buffer.from(resumeArrayBuffer);
 
