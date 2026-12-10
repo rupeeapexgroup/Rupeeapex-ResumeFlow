@@ -41,6 +41,8 @@ import {
   Check,
   ArrowLeft,
   ArrowRight,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 
 const STEPS = [
@@ -116,6 +118,16 @@ export default function CandidateApplyPage() {
     },
     employmentDetails: {
       hasPreviousExperience: false,
+      experiences: [{
+        id: 'experience-1',
+        company: '',
+        designation: '',
+        yearsOfExperience: '',
+        previousCtcAmount: '',
+        previousCtcFrequency: 'Monthly' as 'Monthly' | 'Yearly',
+      }],
+      expectedCtcAmount: '',
+      expectedCtcFrequency: 'Monthly' as 'Monthly' | 'Yearly',
       previousCompany: '',
       previousDesignation: '',
       yearsOfExperience: 0,
@@ -511,6 +523,29 @@ export default function CandidateApplyPage() {
         [field]: err,
       }));
     }
+  };
+
+  const updateExperienceField = (
+    index: number,
+    field: 'company' | 'designation' | 'yearsOfExperience' | 'previousCtcAmount' | 'previousCtcFrequency',
+    value: string
+  ) => {
+    setFormData((prev) => {
+      const experiences = prev.employmentDetails.experiences.map((experience, experienceIndex) =>
+        experienceIndex === index ? { ...experience, [field]: value } : experience
+      );
+      const latestExperience = experiences[0];
+      return {
+        ...prev,
+        employmentDetails: {
+          ...prev.employmentDetails,
+          experiences,
+          previousCompany: latestExperience?.company || '',
+          previousDesignation: latestExperience?.designation || '',
+          yearsOfExperience: Number(latestExperience?.yearsOfExperience || 0),
+        },
+      };
+    });
   };
 
   // Auto-calculate exact age when DOB changes and enforce age eligibility (<= 35)
@@ -1095,6 +1130,39 @@ export default function CandidateApplyPage() {
       const isMarried = formData.personalDetails.maritalStatus === 'Married';
       const payload = {
         ...formData,
+        employmentDetails: {
+          ...formData.employmentDetails,
+          experiences: formData.employmentDetails.hasPreviousExperience
+            ? formData.employmentDetails.experiences.map((experience) => ({
+                company: experience.company,
+                designation: experience.designation,
+                yearsOfExperience: experience.yearsOfExperience,
+                previousCtcAmount: experience.previousCtcAmount,
+                previousCtcFrequency: experience.previousCtcFrequency,
+              }))
+            : [],
+          expectedCtcAmount: formData.employmentDetails.hasPreviousExperience
+            ? formData.employmentDetails.expectedCtcAmount
+            : '',
+          expectedCtcFrequency: formData.employmentDetails.hasPreviousExperience
+            ? formData.employmentDetails.expectedCtcFrequency
+            : undefined,
+          previousCompany: formData.employmentDetails.hasPreviousExperience
+            ? formData.employmentDetails.previousCompany
+            : '',
+          previousDesignation: formData.employmentDetails.hasPreviousExperience
+            ? formData.employmentDetails.previousDesignation
+            : '',
+          yearsOfExperience: formData.employmentDetails.hasPreviousExperience
+            ? formData.employmentDetails.yearsOfExperience
+            : 0,
+          previousCompany2: '',
+          previousDesignation2: '',
+          yearsOfExperience2: 0,
+          previousCompany3: '',
+          previousDesignation3: '',
+          yearsOfExperience3: 0,
+        },
         personalDetails: {
           ...formData.personalDetails,
           marriageDate: isMarried ? (formData.personalDetails.marriageDate || '').trim() : '',
@@ -3130,6 +3198,73 @@ export default function CandidateApplyPage() {
                 <h2 className="text-sm sm:text-base font-bold text-slate-900">EXPERIENCE DETAILS</h2>
               </div>
               <div className="p-6 space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <span className="text-xs font-semibold text-slate-700 uppercase tracking-wider">
+                    Do you have previous work experience?
+                  </span>
+                  <div className="flex items-center gap-5 text-sm font-medium">
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="hasExp"
+                        checked={formData.employmentDetails.hasPreviousExperience === true}
+                        onChange={() => {
+                          setFormData((prev) => ({
+                            ...prev,
+                            employmentDetails: {
+                              ...prev.employmentDetails,
+                              hasPreviousExperience: true,
+                              experiences: prev.employmentDetails.experiences.length
+                                ? prev.employmentDetails.experiences
+                                : [{
+                                    id: `experience-${Date.now()}`,
+                                    company: '',
+                                    designation: '',
+                                    yearsOfExperience: '',
+                                    previousCtcAmount: '',
+                                    previousCtcFrequency: 'Monthly',
+                                  }],
+                            },
+                          }));
+                        }}
+                        className="text-[#006B3C] focus:ring-[#006B3C]"
+                      />
+                      <span>Yes</span>
+                    </label>
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="hasExp"
+                        checked={formData.employmentDetails.hasPreviousExperience === false}
+                        onChange={() => {
+                          ['previousCompany', 'previousDesignation', 'yearsOfExperience'].forEach(clearFieldError);
+                          setFormData((prev) => ({
+                            ...prev,
+                            employmentDetails: {
+                              ...prev.employmentDetails,
+                              hasPreviousExperience: false,
+                              experiences: [],
+                              expectedCtcAmount: '',
+                              expectedCtcFrequency: 'Monthly',
+                              previousCompany: '',
+                              previousDesignation: '',
+                              yearsOfExperience: 0,
+                              previousCompany2: '',
+                              previousDesignation2: '',
+                              yearsOfExperience2: 0,
+                              previousCompany3: '',
+                              previousDesignation3: '',
+                              yearsOfExperience3: 0,
+                            },
+                          }));
+                        }}
+                        className="text-[#006B3C] focus:ring-[#006B3C]"
+                      />
+                      <span>No</span>
+                    </label>
+                  </div>
+                </div>
+
                 {/* Question 1: Rupeeapex Ex-Employee */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <span className="text-xs font-semibold text-slate-700 uppercase tracking-wider">
@@ -3349,8 +3484,213 @@ export default function CandidateApplyPage() {
                   </div>
                 )}
 
+                {formData.employmentDetails.hasPreviousExperience && (
+                  <div className="pt-4 border-t border-slate-100 space-y-4">
+                    {formData.employmentDetails.experiences.map((experience, index) => {
+                      const companyError = index === 0 ? fieldErrors['previousCompany'] : undefined;
+                      const designationError = index === 0 ? fieldErrors['previousDesignation'] : undefined;
+                      const yearsError = index === 0 ? fieldErrors['yearsOfExperience'] : undefined;
+                      const inputClass =
+                        'w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-[#006B3C] focus:outline-none';
+
+                      return (
+                        <div key={experience.id} className="p-4 bg-slate-50/70 rounded-xl border border-slate-200">
+                          <div className="flex items-center justify-between gap-3 mb-3">
+                            <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                              Experience {index + 1} {index === 0 ? '(Latest / Most Recent)' : '(Previous - Optional)'}
+                            </span>
+                            {index > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setFormData((prev) => ({
+                                    ...prev,
+                                    employmentDetails: {
+                                      ...prev.employmentDetails,
+                                      experiences: prev.employmentDetails.experiences.filter(
+                                        (item) => item.id !== experience.id
+                                      ),
+                                    },
+                                  }));
+                                }}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100"
+                                aria-label={`Remove Experience ${index + 1}`}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                Remove
+                              </button>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                            <div>
+                              <label htmlFor={index === 0 ? 'previousCompany' : `experience-${index}-company`} className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                                Previous Company {index === 0 && <span className="text-red-500">*</span>}
+                              </label>
+                              <input
+                                id={index === 0 ? 'previousCompany' : `experience-${index}-company`}
+                                type="text"
+                                required={index === 0}
+                                placeholder="Company name"
+                                value={experience.company}
+                                onChange={(event) => {
+                                  updateExperienceField(index, 'company', event.target.value);
+                                  if (index === 0 && event.target.value.trim()) clearFieldError('previousCompany');
+                                }}
+                                className={index === 0
+                                  ? getFieldClass('previousCompany', inputClass)
+                                  : inputClass}
+                              />
+                              {companyError && <p className="mt-1 text-xs text-red-600 font-medium">{companyError}</p>}
+                            </div>
+                            <div>
+                              <label htmlFor={index === 0 ? 'previousDesignation' : `experience-${index}-designation`} className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                                Previous Designation {index === 0 && <span className="text-red-500">*</span>}
+                              </label>
+                              <input
+                                id={index === 0 ? 'previousDesignation' : `experience-${index}-designation`}
+                                type="text"
+                                required={index === 0}
+                                placeholder="e.g. Sales Executive"
+                                value={experience.designation}
+                                onChange={(event) => {
+                                  updateExperienceField(index, 'designation', event.target.value);
+                                  if (index === 0 && event.target.value.trim()) clearFieldError('previousDesignation');
+                                }}
+                                className={index === 0
+                                  ? getFieldClass('previousDesignation', inputClass)
+                                  : inputClass}
+                              />
+                              {designationError && <p className="mt-1 text-xs text-red-600 font-medium">{designationError}</p>}
+                            </div>
+                            <div>
+                              <label htmlFor={index === 0 ? 'yearsOfExperience' : `experience-${index}-years`} className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                                Years of Experience {index === 0 && <span className="text-red-500">*</span>}
+                              </label>
+                              <input
+                                id={index === 0 ? 'yearsOfExperience' : `experience-${index}-years`}
+                                type="number"
+                                required={index === 0}
+                                min="0"
+                                step="0.5"
+                                placeholder="Years (e.g. 2)"
+                                value={experience.yearsOfExperience}
+                                onChange={(event) => {
+                                  updateExperienceField(index, 'yearsOfExperience', event.target.value);
+                                  if (index === 0 && Number(event.target.value) > 0) clearFieldError('yearsOfExperience');
+                                }}
+                                className={index === 0
+                                  ? getFieldClass('yearsOfExperience', inputClass)
+                                  : inputClass}
+                              />
+                              {yearsError && <p className="mt-1 text-xs text-red-600 font-medium">{yearsError}</p>}
+                            </div>
+                            <div>
+                              <label htmlFor={`experience-${index}-ctc`} className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                                Previous CTC <span className="text-slate-400 font-normal">(Optional)</span>
+                              </label>
+                              <div className="flex min-w-0 items-stretch overflow-hidden rounded-xl border border-slate-300 bg-white focus-within:ring-2 focus-within:ring-[#006B3C]">
+                                <span aria-hidden="true" className="flex items-center border-r border-slate-300 bg-slate-50 px-3 text-sm text-slate-700">
+                                  ₹
+                                </span>
+                                <input
+                                  id={`experience-${index}-ctc`}
+                                  type="number"
+                                  min="0"
+                                  step="0.01"
+                                  placeholder="Amount"
+                                  value={experience.previousCtcAmount}
+                                  onChange={(event) => updateExperienceField(index, 'previousCtcAmount', event.target.value)}
+                                  className="min-w-0 w-full flex-1 border-0 bg-transparent px-3.5 py-2.5 text-sm focus:outline-none focus:ring-0"
+                                />
+                                <select
+                                  aria-label={`Previous Company CTC frequency for Experience ${index + 1}`}
+                                  value={experience.previousCtcFrequency}
+                                  onChange={(event) => updateExperienceField(index, 'previousCtcFrequency', event.target.value)}
+                                  className="shrink-0 border-l border-slate-300 bg-slate-50 px-2.5 text-sm focus:outline-none focus:ring-0"
+                                >
+                                  <option value="Monthly">Monthly</option>
+                                  <option value="Yearly">Yearly</option>
+                                </select>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    <div className="p-4 bg-emerald-50/60 rounded-xl border border-emerald-200">
+                      <label htmlFor="expectedCtcAmount" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                        Expected CTC
+                      </label>
+                      <div className="flex max-w-lg items-stretch overflow-hidden rounded-xl border border-slate-300 bg-white focus-within:ring-2 focus-within:ring-[#006B3C]">
+                        <span aria-hidden="true" className="flex items-center border-r border-slate-300 bg-slate-50 px-3 text-sm text-slate-700">
+                          ₹
+                        </span>
+                        <input
+                          id="expectedCtcAmount"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          placeholder="Amount"
+                          value={formData.employmentDetails.expectedCtcAmount}
+                          onChange={(event) => setFormData((prev) => ({
+                            ...prev,
+                            employmentDetails: {
+                              ...prev.employmentDetails,
+                              expectedCtcAmount: event.target.value,
+                            },
+                          }))}
+                          className="min-w-0 w-full flex-1 border-0 bg-transparent px-3.5 py-2.5 text-sm focus:outline-none focus:ring-0"
+                        />
+                        <select
+                          aria-label="Expected CTC frequency"
+                          value={formData.employmentDetails.expectedCtcFrequency}
+                          onChange={(event) => setFormData((prev) => ({
+                            ...prev,
+                            employmentDetails: {
+                              ...prev.employmentDetails,
+                              expectedCtcFrequency: event.target.value as 'Monthly' | 'Yearly',
+                            },
+                          }))}
+                          className="shrink-0 border-l border-slate-300 bg-slate-50 px-3 text-sm focus:outline-none focus:ring-0"
+                        >
+                          <option value="Monthly">Monthly</option>
+                          <option value="Yearly">Yearly</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setFormData((prev) => ({
+                          ...prev,
+                          employmentDetails: {
+                            ...prev.employmentDetails,
+                            experiences: [
+                              ...prev.employmentDetails.experiences,
+                              {
+                                id: `experience-${Date.now()}-${Math.random()}`,
+                                company: '',
+                                designation: '',
+                                yearsOfExperience: '',
+                                previousCtcAmount: '',
+                                previousCtcFrequency: 'Monthly',
+                              },
+                            ],
+                          },
+                        }))}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#006B3C] text-white text-sm font-semibold rounded-xl shadow-sm hover:bg-emerald-800 focus:outline-none focus:ring-2 focus:ring-[#006B3C] focus:ring-offset-2"
+                      >
+                        <Plus className="w-4 h-4" />
+                        Add
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Question 2: General Previous Work Experience */}
-                <div className="pt-4 border-t border-slate-200 flex items-center gap-6">
+                {false && <div className="pt-4 border-t border-slate-200 flex items-center gap-6">
                   <span className="text-xs font-semibold text-slate-700 uppercase tracking-wider">
                     Do you have previous work experience?
                   </span>
@@ -3395,10 +3735,10 @@ export default function CandidateApplyPage() {
                       <span>Yes (Experienced)</span>
                     </label>
                   </div>
-                </div>
+                </div>}
 
                 {/* Other Work Experience Fields (If Yes) */}
-                {formData.employmentDetails.hasPreviousExperience && (
+                {false && formData.employmentDetails.hasPreviousExperience && (
                   <div className="pt-4 border-t border-slate-100 space-y-4">
                     {/* Experience Row 1 (Mandatory if experienced) */}
                     <div className="p-4 bg-slate-50/70 rounded-xl border border-slate-200">

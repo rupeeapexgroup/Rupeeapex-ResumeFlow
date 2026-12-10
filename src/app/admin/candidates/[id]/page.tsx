@@ -166,6 +166,29 @@ export default function CandidateDetailPage() {
     ? `OTHER: ${candidate.preferredJobRoleOther}`
     : candidate.preferredJobRole;
 
+  const legacyExperiences = [
+    {
+      company: candidate.employmentDetails?.previousCompany || candidate.employmentDetails?.previousCompanyName,
+      designation: candidate.employmentDetails?.previousDesignation || candidate.employmentDetails?.previousOccupation,
+      yearsOfExperience: candidate.employmentDetails?.yearsOfExperience || candidate.employmentDetails?.experienceDurationYears,
+    },
+    {
+      company: candidate.employmentDetails?.previousCompany2,
+      designation: candidate.employmentDetails?.previousDesignation2,
+      yearsOfExperience: candidate.employmentDetails?.yearsOfExperience2,
+    },
+    {
+      company: candidate.employmentDetails?.previousCompany3,
+      designation: candidate.employmentDetails?.previousDesignation3,
+      yearsOfExperience: candidate.employmentDetails?.yearsOfExperience3,
+    },
+  ].filter((experience) => experience.company || experience.designation);
+  const experienceRecords = candidate.employmentDetails?.hasPreviousExperience
+    ? (candidate.employmentDetails.experiences?.length
+      ? candidate.employmentDetails.experiences
+      : legacyExperiences)
+    : [];
+
   const statusObj = APPLICATION_STATUSES.find((s) => s.value === currentStatus);
 
   return (
@@ -553,43 +576,45 @@ export default function CandidateDetailPage() {
                     </div>
                   </>
                 )}
-                {candidate.employmentDetails?.hasPreviousExperience ? (
-                  <>
-                    <div>
-                      <dt className="text-slate-400">Years of Experience</dt>
-                      <dd className="font-semibold text-slate-900">
-                        {formatNil(candidate.employmentDetails?.yearsOfExperience || candidate.employmentDetails?.experienceDurationYears)} Years
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-slate-400">Previous Company</dt>
-                      <dd className="font-semibold text-slate-900">
-                        {formatNil(candidate.employmentDetails?.previousCompany || candidate.employmentDetails?.previousCompanyName)}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-slate-400">Previous Designation</dt>
-                      <dd className="font-semibold text-slate-900">
-                        {formatNil(candidate.employmentDetails?.previousDesignation || candidate.employmentDetails?.previousOccupation)}
-                      </dd>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div>
-                      <dt className="text-slate-400">Years of Experience</dt>
-                      <dd className="font-semibold text-slate-900">NIL</dd>
-                    </div>
-                    <div>
-                      <dt className="text-slate-400">Previous Company</dt>
-                      <dd className="font-semibold text-slate-900">NIL</dd>
-                    </div>
-                    <div>
-                      <dt className="text-slate-400">Previous Designation</dt>
-                      <dd className="font-semibold text-slate-900">NIL</dd>
-                    </div>
-                  </>
-                )}
+                {experienceRecords.map((experience: any, index: number) => (
+                  <div key={`${experience.company || 'experience'}-${index}`} className="col-span-2 rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-2">
+                      Experience {index + 1} {index === 0 ? '(Latest / Most Recent)' : '(Previous)'}
+                    </p>
+                    <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-xs">
+                      <div>
+                        <dt className="text-slate-400">Previous Company</dt>
+                        <dd className="font-semibold text-slate-900">{formatNil(experience.company)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-slate-400">Previous Designation</dt>
+                        <dd className="font-semibold text-slate-900">{formatNil(experience.designation)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-slate-400">Years of Experience</dt>
+                        <dd className="font-semibold text-slate-900">
+                          {experience.yearsOfExperience === undefined ? 'NIL' : `${experience.yearsOfExperience} Years`}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-slate-400">Previous Company CTC</dt>
+                        <dd className="font-semibold text-slate-900">
+                          {experience.previousCtcAmount === undefined
+                            ? 'NIL'
+                            : `${experience.previousCtcAmount} / ${experience.previousCtcFrequency || 'NIL'}`}
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+                ))}
+                <div>
+                  <dt className="text-slate-400">Expected CTC</dt>
+                  <dd className="font-semibold text-slate-900">
+                    {candidate.employmentDetails?.expectedCtcAmount === undefined
+                      ? 'NIL'
+                      : `${candidate.employmentDetails.expectedCtcAmount} / ${candidate.employmentDetails.expectedCtcFrequency || 'NIL'}`}
+                  </dd>
+                </div>
               </dl>
             </div>
           </div>

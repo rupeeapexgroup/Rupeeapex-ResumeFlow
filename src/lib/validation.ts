@@ -97,6 +97,19 @@ export const addressSchema = z.object({
   pincode: z.string().regex(/^\d{6}$/, 'Enter a valid 6-digit PIN Code').trim(),
 });
 
+const optionalAmountSchema = z.preprocess(
+  (value) => value === '' || value === undefined || value === null ? undefined : value,
+  z.coerce.number().min(0).optional()
+);
+
+const previousExperienceSchema = z.object({
+  company: z.string().optional().or(z.literal('')),
+  designation: z.string().optional().or(z.literal('')),
+  yearsOfExperience: optionalAmountSchema,
+  previousCtcAmount: optionalAmountSchema,
+  previousCtcFrequency: z.enum(['Monthly', 'Yearly']).optional(),
+});
+
 export const candidateApplicationSchema = z
   .object({
     personalDetails: z.object({
@@ -153,6 +166,9 @@ export const candidateApplicationSchema = z
     }),
     employmentDetails: z.object({
       hasPreviousExperience: z.boolean().default(false),
+      experiences: z.array(previousExperienceSchema).optional(),
+      expectedCtcAmount: optionalAmountSchema,
+      expectedCtcFrequency: z.enum(['Monthly', 'Yearly']).optional(),
       previousCompany: z.string().optional().or(z.literal('')),
       previousDesignation: z.string().optional().or(z.literal('')),
       yearsOfExperience: z.coerce.number().min(0).optional().default(0),
@@ -291,6 +307,35 @@ export const candidateApplicationSchema = z
           code: z.ZodIssueCode.custom,
           message: 'Reason for Relieving from Rupeeapex is required',
           path: ['employmentDetails', 'reasonForRelieving'],
+        });
+      }
+    }
+
+    if (data.employmentDetails?.hasPreviousExperience) {
+      const firstExperience = data.employmentDetails.experiences?.[0];
+      const company = firstExperience?.company ?? data.employmentDetails.previousCompany;
+      const designation = firstExperience?.designation ?? data.employmentDetails.previousDesignation;
+      const years = firstExperience?.yearsOfExperience ?? data.employmentDetails.yearsOfExperience;
+
+      if (!company?.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Previous Company (Experience 1) is mandatory.',
+          path: ['employmentDetails', 'experiences', 0, 'company'],
+        });
+      }
+      if (!designation?.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Previous Designation (Experience 1) is mandatory.',
+          path: ['employmentDetails', 'experiences', 0, 'designation'],
+        });
+      }
+      if (years === undefined || years <= 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Years of Experience (Experience 1) is mandatory.',
+          path: ['employmentDetails', 'experiences', 0, 'yearsOfExperience'],
         });
       }
     }

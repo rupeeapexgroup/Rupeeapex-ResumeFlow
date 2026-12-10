@@ -1,4 +1,4 @@
-import dns from 'dns';
+import dns from 'node:dns';
 import mongoose from 'mongoose';
 
 interface MongooseCache {
@@ -33,9 +33,17 @@ export async function connectToDatabase(): Promise<typeof mongoose> {
     // On Windows, Node's c-ares DNS resolver can fall back to 127.0.0.1,
     // causing `querySrv ECONNREFUSED` for mongodb+srv:// Atlas URIs.
     if (uri.startsWith('mongodb+srv://')) {
-      const currentServers = dns.getServers();
-      if (currentServers.length === 0 || currentServers.every((s) => s === '127.0.0.1' || s === '::1')) {
-        dns.setServers(['8.8.8.8', '1.1.1.1']);
+      const configuredServers = process.env.MONGODB_DNS_SERVERS
+        ?.split(',')
+        .map((server) => server.trim())
+        .filter(Boolean);
+      if (configuredServers?.length) {
+        dns.setServers(configuredServers);
+      } else {
+        const currentServers = dns.getServers();
+        if (currentServers.length === 0 || currentServers.every((s) => s === '127.0.0.1' || s === '::1')) {
+          dns.setServers(['8.8.8.8', '1.1.1.1']);
+        }
       }
     }
 

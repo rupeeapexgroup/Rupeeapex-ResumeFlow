@@ -88,9 +88,23 @@ const EducationDetailsSchema = new Schema(
   { _id: false }
 );
 
+const PreviousExperienceSchema = new Schema(
+  {
+    company: { type: String, trim: true },
+    designation: { type: String, trim: true },
+    yearsOfExperience: { type: Number, min: 0 },
+    previousCtcAmount: { type: Number, min: 0 },
+    previousCtcFrequency: { type: String, enum: ['Monthly', 'Yearly'] },
+  },
+  { _id: false }
+);
+
 const EmploymentDetailsSchema = new Schema(
   {
     hasPreviousExperience: { type: Boolean, default: false },
+    experiences: { type: [PreviousExperienceSchema], default: undefined },
+    expectedCtcAmount: { type: Number, min: 0 },
+    expectedCtcFrequency: { type: String, enum: ['Monthly', 'Yearly'] },
     previousCompany: { type: String, trim: true },
     previousDesignation: { type: String, trim: true },
     yearsOfExperience: { type: Number, default: 0 },

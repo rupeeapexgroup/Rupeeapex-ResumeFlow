@@ -62,6 +62,9 @@ export interface EducationDetails {
 
 export interface EmploymentDetails {
   hasPreviousExperience: boolean;
+  experiences?: PreviousExperience[];
+  expectedCtcAmount?: number;
+  expectedCtcFrequency?: 'Monthly' | 'Yearly';
   previousCompany?: string;
   previousCompanyName?: string;
   previousDesignation?: string;
@@ -85,6 +88,14 @@ export interface EmploymentDetails {
   relievingDesignation?: string;
   dateOfRelieving?: string;
   reasonForRelieving?: string;
+}
+
+export interface PreviousExperience {
+  company: string;
+  designation: string;
+  yearsOfExperience?: number;
+  previousCtcAmount?: number;
+  previousCtcFrequency?: 'Monthly' | 'Yearly';
 }
 
 export interface ReferenceDetails {

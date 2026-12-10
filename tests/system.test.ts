@@ -260,6 +260,67 @@ async function runTests() {
     assert.strictEqual(zodFailOther.success, false, 'Selecting OTHER without specifying text must fail validation');
     console.log('✔ Test 3.2: "OTHER" role strictly requires manual specification text');
 
+    const experienceBase = {
+      ...missingOtherRoleData,
+      personalDetails: {
+        ...missingOtherRoleData.personalDetails,
+        aadhaarNumber: '234567890124',
+      },
+      preferredJobRole: 'GOLD',
+      preferredJobRoleOther: '',
+    };
+    const missingLatestExperience = candidateApplicationSchema.safeParse({
+      ...experienceBase,
+      employmentDetails: {
+        hasPreviousExperience: true,
+        experiences: [{ company: '', designation: '', yearsOfExperience: '' }, {}],
+      },
+    });
+    assert.strictEqual(missingLatestExperience.success, false);
+    if (!missingLatestExperience.success) {
+      assert.ok(missingLatestExperience.error.issues.some((issue) =>
+        issue.path.join('.') === 'employmentDetails.experiences.0.company'
+      ));
+      assert.ok(missingLatestExperience.error.issues.some((issue) =>
+        issue.path.join('.') === 'employmentDetails.experiences.0.designation'
+      ));
+      assert.ok(missingLatestExperience.error.issues.some((issue) =>
+        issue.path.join('.') === 'employmentDetails.experiences.0.yearsOfExperience'
+      ));
+    }
+
+    const validExperiencePayload = candidateApplicationSchema.safeParse({
+      ...experienceBase,
+      employmentDetails: {
+        hasPreviousExperience: true,
+        experiences: [
+          {
+            company: 'ABC Finance',
+            designation: 'Executive',
+            yearsOfExperience: '2',
+            previousCtcAmount: '30000',
+            previousCtcFrequency: 'Monthly',
+          },
+          {
+            company: '',
+            designation: '',
+            yearsOfExperience: '',
+            previousCtcAmount: '',
+            previousCtcFrequency: 'Yearly',
+          },
+        ],
+        expectedCtcAmount: '45000',
+        expectedCtcFrequency: 'Yearly',
+      },
+    });
+    assert.strictEqual(validExperiencePayload.success, true);
+    if (validExperiencePayload.success) {
+      assert.strictEqual(validExperiencePayload.data.employmentDetails.experiences?.[0].previousCtcAmount, 30000);
+      assert.strictEqual(validExperiencePayload.data.employmentDetails.expectedCtcAmount, 45000);
+      assert.strictEqual(validExperiencePayload.data.employmentDetails.expectedCtcFrequency, 'Yearly');
+    }
+    console.log('✔ Test 3.2a: Experience 1 is required; optional experience and separate CTC frequencies validate');
+
     // Test 3.3: Submit valid applications for each of the 6 roles (including OTHER)
     const sampleCandidates: {
       name: string;
@@ -333,6 +394,33 @@ async function runTests() {
           previousCompany: 'ABC Finance',
           previousDesignation: 'Executive',
           yearsOfExperience: 2,
+          experiences: sc.role === 'GOLD'
+            ? [
+                {
+                  company: 'ABC Finance',
+                  designation: 'Executive',
+                  yearsOfExperience: 2,
+                  previousCtcAmount: 30000,
+                  previousCtcFrequency: 'Monthly',
+                },
+                {
+                  company: 'Older Finance',
+                  designation: 'Associate',
+                  yearsOfExperience: 1.5,
+                  previousCtcAmount: 360000,
+                  previousCtcFrequency: 'Yearly',
+                },
+                {
+                  company: '',
+                  designation: '',
+                  yearsOfExperience: undefined,
+                  previousCtcAmount: undefined,
+                  previousCtcFrequency: 'Monthly',
+                },
+              ]
+            : undefined,
+          expectedCtcAmount: sc.role === 'GOLD' ? 45000 : undefined,
+          expectedCtcFrequency: 'Yearly',
         },
         preferredJobRole: sc.role,
         preferredJobRoleOther: sc.otherRole,
@@ -345,12 +433,58 @@ async function runTests() {
 
       const result = await submitApplication(fullInput, validJpgBuffer, 'passport.jpg');
       submittedRecords.push({ ...result, role: sc.role, name: sc.name, input: fullInput });
+
+      if (sc.role === 'GOLD') {
+        const savedCandidate: any = await Candidate.findById(result.candidateId).lean();
+        assert.strictEqual(savedCandidate.employmentDetails.experiences.length, 2);
+        assert.strictEqual(savedCandidate.employmentDetails.experiences[0].previousCtcAmount, 30000);
+        assert.strictEqual(savedCandidate.employmentDetails.experiences[0].previousCtcFrequency, 'Monthly');
+        assert.strictEqual(savedCandidate.employmentDetails.experiences[1].previousCtcAmount, 360000);
+        assert.strictEqual(savedCandidate.employmentDetails.experiences[1].previousCtcFrequency, 'Yearly');
+        assert.strictEqual(savedCandidate.employmentDetails.expectedCtcAmount, 45000);
+        assert.strictEqual(savedCandidate.employmentDetails.expectedCtcFrequency, 'Yearly');
+      }
     }
 
     assert.strictEqual(submittedRecords.length, 6);
     const sameNameCandidates = await getCandidates({ search: 'Aravind Kumar' });
     assert.strictEqual(sameNameCandidates.candidates.length, 2, 'Different candidates with the same name must both be accepted');
     console.log('✔ Test 3.3: Successfully submitted 6 candidates across all roles including OTHER');
+
+    const noExperienceInput: any = {
+      ...submittedRecords[0].input,
+      personalDetails: {
+        ...submittedRecords[0].input.personalDetails,
+        fullName: 'Fresher No Experience',
+        email: 'fresher.noexperience@example.com',
+        mobileNumber: '9840789012',
+        aadhaarNumber: '888899990000',
+        panNumber: 'HIJKL8888H',
+      },
+      employmentDetails: {
+        hasPreviousExperience: false,
+        experiences: [{
+          company: 'Must not persist',
+          designation: 'Must not persist',
+          yearsOfExperience: 8,
+          previousCtcAmount: 80000,
+          previousCtcFrequency: 'Yearly',
+        }],
+        expectedCtcAmount: 90000,
+        expectedCtcFrequency: 'Monthly',
+        previousCompany: 'Must not persist',
+        previousDesignation: 'Must not persist',
+        yearsOfExperience: 8,
+      },
+    };
+    const noExperienceResult = await submitApplication(noExperienceInput, validJpgBuffer, 'fresher.jpg');
+    const savedFresher: any = await Candidate.findById(noExperienceResult.candidateId).lean();
+    assert.strictEqual(savedFresher.employmentDetails.hasPreviousExperience, false);
+    assert.deepStrictEqual(savedFresher.employmentDetails.experiences, []);
+    assert.strictEqual(savedFresher.employmentDetails.previousCompany, '');
+    assert.strictEqual(savedFresher.employmentDetails.expectedCtcAmount, undefined);
+    await Candidate.deleteOne({ _id: noExperienceResult.candidateId });
+    console.log('✔ Test 3.4: Multiple CTC records persist separately; No clears stale experience data');
 
     // ------------------------------------------------------------------
     // TEST SUITE 4: HR SEARCH, ROLE FILTERING, EDUCATION & EXPERIENCE

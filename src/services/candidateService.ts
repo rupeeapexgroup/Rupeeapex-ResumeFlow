@@ -240,6 +240,54 @@ export async function submitApplication(
   const spouseName = isMarried ? (data.personalDetails.spouseName || '').trim() : '';
   const spouseOccupation = isMarried ? (data.familyDetails?.spouseOccupation || '').trim() : '';
   const spouseMobile = isMarried ? (data.familyDetails?.spouseMobile || '').trim() : '';
+  const hasPreviousExperience = data.employmentDetails.hasPreviousExperience;
+  const submittedExperiences = hasPreviousExperience
+    ? (data.employmentDetails.experiences?.length
+      ? data.employmentDetails.experiences
+      : [
+          {
+            company: data.employmentDetails.previousCompany || '',
+            designation: data.employmentDetails.previousDesignation || '',
+            yearsOfExperience: data.employmentDetails.yearsOfExperience || undefined,
+            previousCtcAmount: undefined,
+            previousCtcFrequency: undefined,
+          },
+          {
+            company: data.employmentDetails.previousCompany2 || '',
+            designation: data.employmentDetails.previousDesignation2 || '',
+            yearsOfExperience: data.employmentDetails.yearsOfExperience2 || undefined,
+            previousCtcAmount: undefined,
+            previousCtcFrequency: undefined,
+          },
+          {
+            company: data.employmentDetails.previousCompany3 || '',
+            designation: data.employmentDetails.previousDesignation3 || '',
+            yearsOfExperience: data.employmentDetails.yearsOfExperience3 || undefined,
+            previousCtcAmount: undefined,
+            previousCtcFrequency: undefined,
+          },
+        ]
+    ).filter((experience) =>
+      Boolean(
+        (experience.company || '').trim() ||
+        (experience.designation || '').trim() ||
+        experience.yearsOfExperience !== undefined ||
+        experience.previousCtcAmount !== undefined
+      )
+    ).map((experience) => ({
+      company: (experience.company || '').trim(),
+      designation: (experience.designation || '').trim(),
+      yearsOfExperience: experience.yearsOfExperience,
+      previousCtcAmount: experience.previousCtcAmount,
+      previousCtcFrequency: experience.previousCtcAmount !== undefined
+        ? experience.previousCtcFrequency
+        : undefined,
+    }))
+    : [];
+  const latestExperience = submittedExperiences[0];
+  const expectedCtcAmount = hasPreviousExperience
+    ? data.employmentDetails.expectedCtcAmount
+    : undefined;
 
   // 5. Save Candidate record in MongoDB
   let candidate: ICandidate;
@@ -276,7 +324,32 @@ export async function submitApplication(
         sameAsPermanent: data.addressDetails.sameAsPermanent,
       },
       educationDetails: data.educationDetails,
-      employmentDetails: data.employmentDetails,
+      employmentDetails: {
+        ...data.employmentDetails,
+        hasPreviousExperience,
+        experiences: submittedExperiences,
+        expectedCtcAmount,
+        expectedCtcFrequency: expectedCtcAmount !== undefined
+          ? data.employmentDetails.expectedCtcFrequency
+          : undefined,
+        previousCompany: latestExperience?.company || '',
+        previousDesignation: latestExperience?.designation || '',
+        yearsOfExperience: latestExperience?.yearsOfExperience || 0,
+        previousCompany2: submittedExperiences[1]?.company || '',
+        previousDesignation2: submittedExperiences[1]?.designation || '',
+        yearsOfExperience2: submittedExperiences[1]?.yearsOfExperience || 0,
+        previousCompany3: submittedExperiences[2]?.company || '',
+        previousDesignation3: submittedExperiences[2]?.designation || '',
+        yearsOfExperience3: submittedExperiences[2]?.yearsOfExperience || 0,
+        ...(hasPreviousExperience ? {} : {
+          previousCompanyName: undefined,
+          previousOccupation: undefined,
+          experienceDurationYears: undefined,
+          experienceDurationMonths: undefined,
+          lastDrawnSalary: undefined,
+          reasonForLeaving: undefined,
+        }),
+      },
       preferredJobRole: data.preferredJobRole,
       preferredJobRoleOther: data.preferredJobRole === 'OTHER' ? data.preferredJobRoleOther : undefined,
       preferredJobLocation: data.preferredJobLocation?.trim() || '',
