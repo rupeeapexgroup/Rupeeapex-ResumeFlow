@@ -5,7 +5,6 @@ import Image from 'next/image';
 import Link from 'next/link';
 import {
   DUPLICATE_APPLICATION_CODE,
-  DUPLICATE_APPLICATION_MESSAGE,
   PREFERRED_JOB_ROLES,
   EDUCATION_QUALIFICATIONS,
   BLOOD_Group,
@@ -167,16 +166,17 @@ export default function CandidateApplyPage() {
   const [errorPopup, setErrorPopup] = useState<{
     title: string;
     message: string;
-    type?: 'validation' | 'network' | 'photo' | 'server' | 'database' | 'general' | 'duplicate';
+    type?: 'validation' | 'network' | 'photo' | 'server' | 'database' | 'general';
   } | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [validatedSteps, setValidatedSteps] = useState<Record<number, boolean>>({});
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [isDuplicateSubmitted, setIsDuplicateSubmitted] = useState(false);
 
   const showPopupError = (
     message: string,
     title = 'Please Check Details',
-    type: 'validation' | 'network' | 'photo' | 'server' | 'database' | 'general' | 'duplicate' = 'general'
+    type: 'validation' | 'network' | 'photo' | 'server' | 'database' | 'general' = 'general'
   ) => {
     setErrorPopup({ title, message, type });
   };
@@ -1242,11 +1242,7 @@ export default function CandidateApplyPage() {
 
       if (!res.ok) {
         if (res.status === 409 && data?.code === DUPLICATE_APPLICATION_CODE) {
-          showPopupError(
-            DUPLICATE_APPLICATION_MESSAGE,
-            'Application Already Submitted',
-            'duplicate'
-          );
+          setIsDuplicateSubmitted(true);
           setSubmitting(false);
           return;
         }
@@ -1365,6 +1361,51 @@ export default function CandidateApplyPage() {
   };
 
   // ==========================================
+  // DUPLICATE APPLICATION CONFIRMATION SCREEN
+  // ==========================================
+  if (isDuplicateSubmitted) {
+    return (
+      <main className="min-h-screen bg-slate-50 flex items-center justify-center px-4 py-10 sm:px-6">
+        <section
+          aria-labelledby="duplicate-submission-title"
+          className="w-full max-w-xl overflow-hidden rounded-3xl border border-slate-200 bg-white text-center shadow-xl"
+        >
+          <div className="h-3 bg-[#006B3C]" />
+          <div className="px-6 py-10 sm:px-12 sm:py-14">
+            <div className="relative mx-auto mb-8 h-20 w-[260px] sm:h-24">
+              <Image
+                src="/logo/rupeeapex-logo.jpeg"
+                alt="Rupeeapex Logo"
+                fill
+                className="object-contain"
+                priority
+              />
+            </div>
+
+            <div
+              aria-hidden="true"
+              className="mx-auto mb-7 flex h-20 w-20 items-center justify-center rounded-full bg-[#006B3C] shadow-md sm:h-24 sm:w-24"
+            >
+              <Check className="h-12 w-12 text-white sm:h-14 sm:w-14" strokeWidth={3} />
+            </div>
+
+            <h1
+              id="duplicate-submission-title"
+              className="mb-4 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl"
+            >
+              Application Already Submitted
+            </h1>
+            <p className="mx-auto max-w-md text-base leading-relaxed text-slate-600 sm:text-lg">
+              You have already submitted an application for this position. Your application is
+              currently under review.
+            </p>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  // ==========================================
   // SUCCESS SCREEN (Clean & Welcoming)
   // ==========================================
   if (isSubmitted) {
@@ -1429,7 +1470,7 @@ export default function CandidateApplyPage() {
           }}
         >
           <div
-            className={`bg-white rounded-3xl shadow-2xl border ${errorPopup.type === 'duplicate' ? 'border-emerald-100' : 'border-red-100'} max-w-sm sm:max-w-md w-full p-6 sm:p-7 text-center relative my-auto animate-scaleUp`}
+            className="bg-white rounded-3xl shadow-2xl border border-red-100 max-w-sm sm:max-w-md w-full p-6 sm:p-7 text-center relative my-auto animate-scaleUp"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Top Close Icon Button */}
@@ -1444,9 +1485,7 @@ export default function CandidateApplyPage() {
 
             {/* Error Type Icon */}
             <div
-              className={`w-14 h-14 rounded-full mx-auto flex items-center justify-center mb-4 shadow-sm ${errorPopup.type === 'duplicate'
-                  ? 'bg-emerald-100 text-[#006B3C]'
-                  : errorPopup.type === 'network'
+              className={`w-14 h-14 rounded-full mx-auto flex items-center justify-center mb-4 shadow-sm ${errorPopup.type === 'network'
                   ? 'bg-amber-100 text-amber-700'
                   : errorPopup.type === 'photo'
                     ? 'bg-orange-100 text-orange-700'
@@ -1455,9 +1494,7 @@ export default function CandidateApplyPage() {
                       : 'bg-red-100 text-red-600'
                 }`}
             >
-              {errorPopup.type === 'duplicate' ? (
-                <CheckCircle2 className="w-7 h-7" />
-              ) : errorPopup.type === 'network' ? (
+              {errorPopup.type === 'network' ? (
                 <WifiOff className="w-7 h-7" />
               ) : errorPopup.type === 'photo' ? (
                 <Camera className="w-7 h-7" />
@@ -1484,7 +1521,7 @@ export default function CandidateApplyPage() {
               onClick={closePopupError}
               className="w-full py-3 px-5 bg-[#006B3C] hover:bg-[#005530] text-white font-bold rounded-xl text-xs sm:text-sm transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-[#006B3C] focus:ring-offset-2 active:scale-[0.98]"
             >
-              {errorPopup.type === 'duplicate' ? 'OK' : 'OK, Got It'}
+              OK, Got It
             </button>
           </div>
         </div>
