@@ -12,6 +12,7 @@ import {
   Menu,
   X,
   UserCheck,
+  Trash2,
 } from 'lucide-react';
 
 interface AdminSidebarProps {
@@ -50,6 +51,11 @@ export function AdminSidebar({ currentUsername = 'HR Admin' }: AdminSidebarProps
       name: 'Candidate Applications',
       href: '/admin/candidates',
       icon: Users,
+    },
+    {
+      name: 'Trash',
+      href: '/admin/trash',
+      icon: Trash2,
     },
   ];
 
