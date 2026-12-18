@@ -1,5 +1,53 @@
 import { z } from 'zod';
+import { APPLICATION_STATUS_VALUES } from '@/types';
 import { PREFERRED_JOB_ROLES } from './constants';
+
+export const AADHAAR_ERROR_MESSAGE = 'Please enter a valid Aadhaar number.';
+export const PAN_ERROR_MESSAGE = 'Please enter a valid PAN number.';
+
+const VERHOEFF_D = [
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+  [1, 2, 3, 4, 0, 6, 7, 8, 9, 5],
+  [2, 3, 4, 0, 1, 7, 8, 9, 5, 6],
+  [3, 4, 0, 1, 2, 8, 9, 5, 6, 7],
+  [4, 0, 1, 2, 3, 9, 5, 6, 7, 8],
+  [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
+  [6, 5, 9, 8, 7, 1, 0, 4, 3, 2],
+  [7, 6, 5, 9, 8, 2, 1, 0, 4, 3],
+  [8, 7, 6, 5, 9, 3, 2, 1, 0, 4],
+  [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+];
+
+const VERHOEFF_P = [
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+  [1, 5, 7, 6, 2, 8, 3, 0, 9, 4],
+  [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
+  [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
+  [9, 4, 5, 3, 1, 2, 6, 8, 7, 0],
+  [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
+  [2, 7, 9, 3, 8, 0, 6, 4, 1, 5],
+  [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
+];
+
+export function verifyVerhoeffChecksum(value: string): boolean {
+  if (!/^\d+$/.test(value)) return false;
+  let c = 0;
+  for (let i = 0; i < value.length; i++) {
+    const digit = Number(value[value.length - 1 - i]);
+    c = VERHOEFF_D[c][VERHOEFF_P[i % 8][digit]];
+  }
+  return c === 0;
+}
+
+export function isValidAadhaar(value: string): boolean {
+  if (!/^[2-9]\d{11}$/.test(value)) return false;
+  if (/^(\d)\1{11}$/.test(value)) return false;
+  return verifyVerhoeffChecksum(value);
+}
+
+export function isValidPan(value: string): boolean {
+  return /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(value.toUpperCase());
+}
 
 export function calculateExactAge(dobString?: string): number {
   if (!dobString) return 0;
@@ -37,7 +85,7 @@ export const signupSchema = z
   });
 
 export const statusUpdateSchema = z.object({
-  applicationStatus: z.enum(['NEW', 'UNDER_REVIEW', 'SHORTLISTED', 'REJECTED', 'SELECTED']),
+  applicationStatus: z.enum(APPLICATION_STATUS_VALUES),
   statusNotes: z.string().max(1000).optional(),
 });
 
@@ -48,6 +96,19 @@ export const addressSchema = z.object({
   district: z.string().min(1, 'District is required').trim(),
   state: z.string().min(1, 'State is required').trim(),
   pincode: z.string().regex(/^\d{6}$/, 'Enter a valid 6-digit PIN Code').trim(),
+});
+
+const optionalAmountSchema = z.preprocess(
+  (value) => value === '' || value === undefined || value === null ? undefined : value,
+  z.coerce.number().min(0).optional()
+);
+
+const previousExperienceSchema = z.object({
+  company: z.string().optional().or(z.literal('')),
+  designation: z.string().optional().or(z.literal('')),
+  yearsOfExperience: optionalAmountSchema,
+  previousCtcAmount: optionalAmountSchema,
+  previousCtcFrequency: z.enum(['Monthly', 'Yearly']).optional(),
 });
 
 export const candidateApplicationSchema = z
@@ -66,8 +127,15 @@ export const candidateApplicationSchema = z
       mobileNumber: z.string().regex(/^[6-9]\d{9}$/, 'Enter a valid 10-digit Indian Mobile Number').trim(),
       alternativeMobileNumber: z.string().regex(/^[6-9]\d{9}$/, 'Enter valid 10-digit Alternative Mobile').optional().or(z.literal('')),
       email: z.string().email('Enter a valid Email Address').trim().toLowerCase(),
-      aadhaarNumber: z.string().regex(/^\d{12}$/, 'Enter a valid 12-digit Aadhaar Number').trim(),
-      panNumber: z.string().regex(/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/i, 'Enter a valid 10-character PAN Number (e.g. ABCDE1234F)').trim().toUpperCase().optional().or(z.literal('')),
+      aadhaarNumber: z
+        .string()
+        .refine((val) => isValidAadhaar(val), { message: AADHAAR_ERROR_MESSAGE }),
+      panNumber: z
+        .string()
+        .transform((val) => val.toUpperCase())
+        .refine((val) => val === '' || isValidPan(val), { message: PAN_ERROR_MESSAGE })
+        .optional()
+        .or(z.literal('')),
       drivingLicenseNumber: z.string().trim().toUpperCase().optional().or(z.literal('')),
       bankAccountNumber: z.string().trim().optional().or(z.literal('')),
       ifscCode: z.string().trim().toUpperCase().optional().or(z.literal('')),
@@ -99,6 +167,9 @@ export const candidateApplicationSchema = z
     }),
     employmentDetails: z.object({
       hasPreviousExperience: z.boolean().default(false),
+      experiences: z.array(previousExperienceSchema).optional(),
+      expectedCtcAmount: optionalAmountSchema,
+      expectedCtcFrequency: z.enum(['Monthly', 'Yearly']).optional(),
       previousCompany: z.string().optional().or(z.literal('')),
       previousDesignation: z.string().optional().or(z.literal('')),
       yearsOfExperience: z.coerce.number().min(0).optional().default(0),
@@ -128,6 +199,7 @@ export const candidateApplicationSchema = z
       { required_error: 'Please select your PREFERRED JOB ROLE' }
     ),
     preferredJobRoleOther: z.string().optional().or(z.literal('')),
+    preferredJobLocation: z.string().optional().or(z.literal('')),
     referenceDetails: z.object({
       referralSource: z.enum(['Walk-in Direct', 'Friend', 'Reference', 'Advertisement', 'Other'], {
         required_error: 'Please specify how you came to know about this job',
@@ -236,6 +308,35 @@ export const candidateApplicationSchema = z
           code: z.ZodIssueCode.custom,
           message: 'Reason for Relieving from Rupeeapex is required',
           path: ['employmentDetails', 'reasonForRelieving'],
+        });
+      }
+    }
+
+    if (data.employmentDetails?.hasPreviousExperience) {
+      const firstExperience = data.employmentDetails.experiences?.[0];
+      const company = firstExperience?.company ?? data.employmentDetails.previousCompany;
+      const designation = firstExperience?.designation ?? data.employmentDetails.previousDesignation;
+      const years = firstExperience?.yearsOfExperience ?? data.employmentDetails.yearsOfExperience;
+
+      if (!company?.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Previous Company (Experience 1) is mandatory.',
+          path: ['employmentDetails', 'experiences', 0, 'company'],
+        });
+      }
+      if (!designation?.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Previous Designation (Experience 1) is mandatory.',
+          path: ['employmentDetails', 'experiences', 0, 'designation'],
+        });
+      }
+      if (years === undefined || years <= 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Years of Experience (Experience 1) is mandatory.',
+          path: ['employmentDetails', 'experiences', 0, 'yearsOfExperience'],
         });
       }
     }

@@ -1,9 +1,142 @@
+import { createHash } from 'crypto';
 import { connectToDatabase } from '@/lib/mongodb';
 import { Candidate, ICandidate } from '@/models/Candidate';
 import { getNextApplicationId } from '@/models/Counter';
-import { saveCandidatePhotograph, deleteCandidatePhotograph, saveCandidateResume, deleteCandidateResume } from '@/lib/storage';
+import {
+  deleteCandidatePhotograph,
+  deleteCandidateResume,
+  saveCandidatePhotograph,
+  saveCandidateResume,
+} from '@/lib/storage';
 import { CandidateApplicationInput } from '@/lib/validation';
-import { DashboardStats, PreferredJobRole, ApplicationStatus, CandidateRecord } from '@/types';
+import { maskAadhaar, maskPan } from '@/lib/formatters';
+import {
+  APPLICATION_STATUS_VALUES,
+  DashboardStats,
+  PreferredJobRole,
+  ApplicationStatus,
+  CandidateRecord,
+} from '@/types';
+import { DUPLICATE_APPLICATION_CODE, DUPLICATE_APPLICATION_MESSAGE } from '@/lib/constants';
+
+let dailySubmissionIndexPromise: Promise<string> | null = null;
+
+export class DuplicateApplicationError extends Error {
+  readonly code = DUPLICATE_APPLICATION_CODE;
+
+  constructor() {
+    super(DUPLICATE_APPLICATION_MESSAGE);
+    this.name = 'DuplicateApplicationError';
+  }
+}
+
+export function getIstCalendarDayWindow(date: Date) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value || '';
+  const dateKey = `${part('year')}-${part('month')}-${part('day')}`;
+  const start = new Date(`${dateKey}T00:00:00+05:30`);
+
+  return {
+    dateKey,
+    start,
+    end: new Date(start.getTime() + 24 * 60 * 60 * 1000),
+  };
+}
+
+function normalizeCandidateEmail(value?: string): string {
+  return (value || '').trim().toLowerCase();
+}
+
+function normalizeCandidateMobile(value?: string): string {
+  let digits = (value || '').replace(/\D/g, '');
+  if (digits.startsWith('0091')) digits = digits.slice(4);
+  else if (digits.startsWith('91') && digits.length > 10) digits = digits.slice(2);
+  if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
+  return digits;
+}
+
+function normalizeCandidateName(value?: string): string {
+  return (value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function normalizeDateOfBirth(value?: string): string {
+  const normalized = (value || '').trim();
+  const isoDate = normalized.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoDate) return `${isoDate[1]}-${isoDate[2]}-${isoDate[3]}`;
+
+  const indianDate = normalized.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (indianDate) {
+    return `${indianDate[3]}-${indianDate[2].padStart(2, '0')}-${indianDate[1].padStart(2, '0')}`;
+  }
+
+  const parsedDate = new Date(normalized);
+  return Number.isNaN(parsedDate.getTime())
+    ? normalized
+    : parsedDate.toISOString().slice(0, 10);
+}
+
+function getCandidateIdentitySignatures(personalDetails: {
+  fullName?: string;
+  email?: string;
+  mobileNumber?: string;
+  aadhaarNumber?: string;
+  panNumber?: string;
+  dateOfBirth?: string;
+}): string[] {
+  const name = normalizeCandidateName(personalDetails.fullName);
+  const email = normalizeCandidateEmail(personalDetails.email);
+  const mobile = normalizeCandidateMobile(personalDetails.mobileNumber);
+  const aadhaar = (personalDetails.aadhaarNumber || '').replace(/\D/g, '');
+  const pan = (personalDetails.panNumber || '').replace(/\s/g, '').toUpperCase();
+  const dateOfBirth = normalizeDateOfBirth(personalDetails.dateOfBirth);
+  const signatures: string[] = [];
+
+  if (aadhaar) signatures.push(`aadhaar:${aadhaar}`);
+  if (pan) signatures.push(`pan:${pan}`);
+  if (email && mobile && dateOfBirth) {
+    signatures.push(`contact:${JSON.stringify([email, mobile, dateOfBirth])}`);
+  }
+  if (name && mobile && dateOfBirth) {
+    signatures.push(`name-contact:${JSON.stringify([name, email, mobile, dateOfBirth])}`);
+  }
+
+  return signatures;
+}
+
+function getDailySubmissionKeys(identitySignatures: string[], dateKey: string): string[] {
+  return identitySignatures.map((signature) =>
+    `${dateKey}:${createHash('sha256').update(signature).digest('hex')}`
+  );
+}
+
+async function ensureDailySubmissionIndex(): Promise<void> {
+  if (!dailySubmissionIndexPromise) {
+    dailySubmissionIndexPromise = Candidate.collection.createIndex(
+      { dailySubmissionKeys: 1 },
+      { unique: true, sparse: true }
+    );
+  }
+
+  try {
+    await dailySubmissionIndexPromise;
+  } catch (error) {
+    dailySubmissionIndexPromise = null;
+    throw error;
+  }
+}
+
+function isDailySubmissionDuplicateError(error: any): boolean {
+  return error?.code === 11000 && (
+    error?.keyPattern?.dailySubmissionKeys === 1 ||
+    String(error?.message || '').includes('dailySubmissionKeys')
+  );
+}
 
 export interface CandidateFilterParams {
   search?: string;
@@ -30,7 +163,32 @@ export async function submitApplication(
   resumeBuffer?: Buffer,
   resumeOriginalName?: string
 ): Promise<{ applicationId: string; candidateId: string }> {
+  const submittedAt = new Date();
+  const dayWindow = getIstCalendarDayWindow(submittedAt);
+  const identitySignatures = getCandidateIdentitySignatures(data.personalDetails);
+  if (identitySignatures.length === 0) {
+    throw new Error('Candidate identity details are required to submit an application');
+  }
+
   await connectToDatabase();
+  await ensureDailySubmissionIndex();
+
+  const todayCandidates = await Candidate.find({
+    submittedAt: { $gte: dayWindow.start, $lt: dayWindow.end },
+  })
+    .select(
+      'personalDetails.fullName personalDetails.email personalDetails.mobileNumber personalDetails.aadhaarNumber personalDetails.panNumber personalDetails.dateOfBirth'
+    )
+    .lean();
+  const submittedSignatures = new Set(identitySignatures);
+  const isDuplicate = todayCandidates.some((candidate) =>
+    getCandidateIdentitySignatures(candidate.personalDetails || {}).some((signature) =>
+      submittedSignatures.has(signature)
+    )
+  );
+  if (isDuplicate) throw new DuplicateApplicationError();
+
+  const dailySubmissionKeys = getDailySubmissionKeys(identitySignatures, dayWindow.dateKey);
 
   // 1. Save photo to private storage
   const { storageKey, mimeType } = await saveCandidatePhotograph(photoBuffer, photoOriginalName);
@@ -88,57 +246,143 @@ export async function submitApplication(
   const spouseName = isMarried ? (data.personalDetails.spouseName || '').trim() : '';
   const spouseOccupation = isMarried ? (data.familyDetails?.spouseOccupation || '').trim() : '';
   const spouseMobile = isMarried ? (data.familyDetails?.spouseMobile || '').trim() : '';
+  const hasPreviousExperience = data.employmentDetails.hasPreviousExperience;
+  const submittedExperiences = hasPreviousExperience
+    ? (data.employmentDetails.experiences?.length
+      ? data.employmentDetails.experiences
+      : [
+          {
+            company: data.employmentDetails.previousCompany || '',
+            designation: data.employmentDetails.previousDesignation || '',
+            yearsOfExperience: data.employmentDetails.yearsOfExperience || undefined,
+            previousCtcAmount: undefined,
+            previousCtcFrequency: undefined,
+          },
+          {
+            company: data.employmentDetails.previousCompany2 || '',
+            designation: data.employmentDetails.previousDesignation2 || '',
+            yearsOfExperience: data.employmentDetails.yearsOfExperience2 || undefined,
+            previousCtcAmount: undefined,
+            previousCtcFrequency: undefined,
+          },
+          {
+            company: data.employmentDetails.previousCompany3 || '',
+            designation: data.employmentDetails.previousDesignation3 || '',
+            yearsOfExperience: data.employmentDetails.yearsOfExperience3 || undefined,
+            previousCtcAmount: undefined,
+            previousCtcFrequency: undefined,
+          },
+        ]
+    ).filter((experience) =>
+      Boolean(
+        (experience.company || '').trim() ||
+        (experience.designation || '').trim() ||
+        experience.yearsOfExperience !== undefined ||
+        experience.previousCtcAmount !== undefined
+      )
+    ).map((experience) => ({
+      company: (experience.company || '').trim(),
+      designation: (experience.designation || '').trim(),
+      yearsOfExperience: experience.yearsOfExperience,
+      previousCtcAmount: experience.previousCtcAmount,
+      previousCtcFrequency: experience.previousCtcAmount !== undefined
+        ? experience.previousCtcFrequency
+        : undefined,
+    }))
+    : [];
+  const latestExperience = submittedExperiences[0];
+  const expectedCtcAmount = hasPreviousExperience
+    ? data.employmentDetails.expectedCtcAmount
+    : undefined;
 
   // 5. Save Candidate record in MongoDB
-  const candidate = await Candidate.create({
-    applicationId,
-    personalDetails: {
-      ...data.personalDetails,
-      marriageDate,
-      spouseName,
-      panNumber: data.personalDetails.panNumber ? data.personalDetails.panNumber.toUpperCase().trim() : '',
-      drivingLicenseNumber: data.personalDetails.drivingLicenseNumber ? data.personalDetails.drivingLicenseNumber.toUpperCase().trim() : '',
-      bloodGroup: data.personalDetails.bloodGroup || '',
-      bankAccountNumber: data.personalDetails.bankAccountNumber ? data.personalDetails.bankAccountNumber.trim() : '',
-      ifscCode: data.personalDetails.ifscCode ? data.personalDetails.ifscCode.toUpperCase().trim() : '',
-      bankBranchName: data.personalDetails.bankBranchName ? data.personalDetails.bankBranchName.trim() : '',
-    },
-    familyDetails: {
-      ...data.familyDetails,
-      spouseOccupation,
-      spouseMobile,
-      spouseName,
-      marriageDate,
-    },
-    contactDetails: {
-      mobileNumber: data.personalDetails.mobileNumber,
-      alternativeMobileNumber: data.personalDetails.alternativeMobileNumber,
-      email: data.personalDetails.email,
-    },
-    addressDetails: {
-      permanentAddress: data.addressDetails.permanentAddress,
-      temporaryAddress,
-      sameAsPermanent: data.addressDetails.sameAsPermanent,
-    },
-    educationDetails: data.educationDetails,
-    employmentDetails: data.employmentDetails,
-    preferredJobRole: data.preferredJobRole,
-    preferredJobRoleOther: data.preferredJobRole === 'OTHER' ? data.preferredJobRoleOther : undefined,
-    referenceDetails: data.referenceDetails,
-    photographStorageKey: storageKey,
-    photographFileName: photoOriginalName,
-    photographMimeType: mimeType,
-    resumeStorageKey,
-    resumeFileName,
-    resumeMimeType,
-    resumeFileSize,
-    applicationStatus: 'NEW',
-    isExEmployee,
-    isRepeatApplicant,
-    previousApplicationId,
-    previousApplicationsCount,
-    submittedAt: new Date(),
-  });
+  let candidate: ICandidate;
+  try {
+    candidate = await Candidate.create({
+      applicationId,
+      dailySubmissionKeys,
+      personalDetails: {
+        ...data.personalDetails,
+        marriageDate,
+        spouseName,
+        panNumber: data.personalDetails.panNumber ? data.personalDetails.panNumber.toUpperCase().trim() : '',
+        drivingLicenseNumber: data.personalDetails.drivingLicenseNumber ? data.personalDetails.drivingLicenseNumber.toUpperCase().trim() : '',
+        bloodGroup: data.personalDetails.bloodGroup || '',
+        bankAccountNumber: data.personalDetails.bankAccountNumber ? data.personalDetails.bankAccountNumber.trim() : '',
+        ifscCode: data.personalDetails.ifscCode ? data.personalDetails.ifscCode.toUpperCase().trim() : '',
+        bankBranchName: data.personalDetails.bankBranchName ? data.personalDetails.bankBranchName.trim() : '',
+      },
+      familyDetails: {
+        ...data.familyDetails,
+        spouseOccupation,
+        spouseMobile,
+        spouseName,
+        marriageDate,
+      },
+      contactDetails: {
+        mobileNumber: data.personalDetails.mobileNumber,
+        alternativeMobileNumber: data.personalDetails.alternativeMobileNumber,
+        email: data.personalDetails.email,
+      },
+      addressDetails: {
+        permanentAddress: data.addressDetails.permanentAddress,
+        temporaryAddress,
+        sameAsPermanent: data.addressDetails.sameAsPermanent,
+      },
+      educationDetails: data.educationDetails,
+      employmentDetails: {
+        ...data.employmentDetails,
+        hasPreviousExperience,
+        experiences: submittedExperiences,
+        expectedCtcAmount,
+        expectedCtcFrequency: expectedCtcAmount !== undefined
+          ? data.employmentDetails.expectedCtcFrequency
+          : undefined,
+        previousCompany: latestExperience?.company || '',
+        previousDesignation: latestExperience?.designation || '',
+        yearsOfExperience: latestExperience?.yearsOfExperience || 0,
+        previousCompany2: submittedExperiences[1]?.company || '',
+        previousDesignation2: submittedExperiences[1]?.designation || '',
+        yearsOfExperience2: submittedExperiences[1]?.yearsOfExperience || 0,
+        previousCompany3: submittedExperiences[2]?.company || '',
+        previousDesignation3: submittedExperiences[2]?.designation || '',
+        yearsOfExperience3: submittedExperiences[2]?.yearsOfExperience || 0,
+        ...(hasPreviousExperience ? {} : {
+          previousCompanyName: undefined,
+          previousOccupation: undefined,
+          experienceDurationYears: undefined,
+          experienceDurationMonths: undefined,
+          lastDrawnSalary: undefined,
+          reasonForLeaving: undefined,
+        }),
+      },
+      preferredJobRole: data.preferredJobRole,
+      preferredJobRoleOther: data.preferredJobRole === 'OTHER' ? data.preferredJobRoleOther : undefined,
+      preferredJobLocation: data.preferredJobLocation?.trim() || '',
+      referenceDetails: data.referenceDetails,
+      photographStorageKey: storageKey,
+      photographFileName: photoOriginalName,
+      photographMimeType: mimeType,
+      resumeStorageKey,
+      resumeFileName,
+      resumeMimeType,
+      resumeFileSize,
+      applicationStatus: 'NEW',
+      isExEmployee,
+      isRepeatApplicant,
+      previousApplicationId,
+      previousApplicationsCount,
+      submittedAt,
+    });
+  } catch (error) {
+    if (!isDailySubmissionDuplicateError(error)) throw error;
+
+    await Promise.all([
+      deleteCandidatePhotograph(storageKey),
+      resumeStorageKey ? deleteCandidateResume(resumeStorageKey) : Promise.resolve(true),
+    ]);
+    throw new DuplicateApplicationError();
+  }
 
   return {
     applicationId: candidate.applicationId,
@@ -146,10 +390,10 @@ export async function submitApplication(
   };
 }
 
-export async function getCandidates(params: CandidateFilterParams) {
+export async function getCandidates(params: CandidateFilterParams, includeDeleted = false) {
   await connectToDatabase();
 
-  const query: any = {};
+  const query: any = { isDeleted: includeDeleted ? true : { $ne: true } };
 
   // Search filter (Application ID, Candidate Name, Mobile Number, Aadhaar, PAN)
   if (params.search && params.search.trim()) {
@@ -248,9 +492,8 @@ export async function getCandidates(params: CandidateFilterParams) {
     query.submittedAt = dateQuery;
   }
 
-  const page = Math.max(1, Number(params.page) || 1);
+  const requestedPage = Math.max(1, Number(params.page) || 1);
   const limit = Math.max(1, Math.min(100, Number(params.limit) || 10));
-  const skip = (page - 1) * limit;
 
   let sortField = 'submittedAt';
   let sortDir: 1 | -1 = -1;
@@ -267,19 +510,27 @@ export async function getCandidates(params: CandidateFilterParams) {
     sortDir = 1;
   }
 
-  const [candidates, totalCount] = await Promise.all([
-    Candidate.find(query)
+  const totalCount = await Candidate.countDocuments(query);
+  const totalPages = Math.ceil(totalCount / limit) || 1;
+  const page = Math.min(requestedPage, totalPages);
+  const skip = (page - 1) * limit;
+  const candidates = await Candidate.find(query)
       .sort({ [sortField]: sortDir })
       .skip(skip)
       .limit(limit)
-      .lean(),
-    Candidate.countDocuments(query),
-  ]);
+      .lean();
 
   return {
     candidates: (candidates as any[]).map((c) => ({
       ...c,
       _id: String(c._id),
+      personalDetails: c.personalDetails
+        ? {
+            ...c.personalDetails,
+            aadhaarNumber: maskAadhaar(c.personalDetails.aadhaarNumber),
+            panNumber: maskPan(c.personalDetails.panNumber),
+          }
+        : c.personalDetails,
       submittedAt: c.submittedAt ? new Date(c.submittedAt).toISOString() : new Date().toISOString(),
       updatedAt: c.updatedAt ? new Date(c.updatedAt).toISOString() : new Date().toISOString(),
     })),
@@ -332,7 +583,11 @@ export async function updateCandidateStatus(
     update.statusNotes = notes;
   }
 
-  const updated = await Candidate.findOneAndUpdate(query, update, { new: true }).lean();
+  const updated = await Candidate.findOneAndUpdate(
+    { ...query, isDeleted: { $ne: true } },
+    update,
+    { new: true }
+  ).lean();
   if (!updated) return null;
 
   return {
@@ -341,13 +596,10 @@ export async function updateCandidateStatus(
   } as unknown as CandidateRecord;
 }
 
-/**
- * Permanently deletes a single candidate record from MongoDB.
- * Ensures server-side ID validation, strictly deletes only the target record,
- * and deletes associated photograph file if not shared by any other candidate.
- */
+/** Marks a candidate as deleted while retaining the record and stored documents. */
 export async function deleteCandidate(
-  idOrAppId: string
+  idOrAppId: string,
+  deletedBy = 'HR'
 ): Promise<{ success: boolean; error?: string; candidate?: { id: string; applicationId: string; fullName: string } }> {
   await connectToDatabase();
 
@@ -368,53 +620,31 @@ export async function deleteCandidate(
     : { applicationId: cleanId };
 
   // 1. Locate the exact candidate record
-  const candidate = await Candidate.findOne(query);
+  const candidate = await Candidate.findOne({ ...query, isDeleted: { $ne: true } });
   if (!candidate) {
-    return { success: false, error: 'Candidate application not found' };
+    const existingCandidate = await Candidate.findOne(query).select('_id').lean();
+    return {
+      success: false,
+      error: existingCandidate ? 'Candidate application is already deleted' : 'Candidate application not found',
+    };
   }
 
-  const photoKey = candidate.photographStorageKey;
-  const resumeKey = candidate.resumeStorageKey;
   const candidateIdStr = candidate._id.toString();
   const appIdStr = candidate.applicationId;
   const candidateName = candidate.personalDetails?.fullName || 'Candidate';
 
-  // 2. Permanently delete ONLY the single candidate record from MongoDB
-  const deleteResult = await Candidate.deleteOne({ _id: candidate._id });
-  if (deleteResult.deletedCount !== 1) {
-    return { success: false, error: 'Failed to delete candidate record from database' };
-  }
-
-  // 3. Delete candidate photo only if not shared by any other candidate
-  if (photoKey) {
-    try {
-      const remainingCandidateWithPhoto = await Candidate.findOne({
-        photographStorageKey: photoKey,
-      }).lean();
-
-      if (!remainingCandidateWithPhoto) {
-        // Safe to remove the photo from storage
-        await deleteCandidatePhotograph(photoKey);
-      }
-    } catch (photoErr) {
-      console.warn('Error during candidate photo cleanup:', photoErr);
+  const deletion = await Candidate.updateOne(
+    { _id: candidate._id, isDeleted: { $ne: true } },
+    {
+      $set: {
+        isDeleted: true,
+        deletedAt: new Date(),
+        deletedBy,
+      },
     }
-  }
-
-  // 4. Delete candidate resume only if not shared by any other candidate
-  if (resumeKey) {
-    try {
-      const remainingCandidateWithResume = await Candidate.findOne({
-        resumeStorageKey: resumeKey,
-      }).lean();
-
-      if (!remainingCandidateWithResume) {
-        // Safe to remove the resume from storage
-        await deleteCandidateResume(resumeKey);
-      }
-    } catch (resumeErr) {
-      console.warn('Error during candidate resume cleanup:', resumeErr);
-    }
+  );
+  if (deletion.modifiedCount !== 1) {
+    return { success: false, error: 'Failed to move candidate to Deleted Candidates' };
   }
 
   return {
@@ -427,6 +657,36 @@ export async function deleteCandidate(
   };
 }
 
+export async function restoreCandidate(
+  idOrAppId: string
+): Promise<{ success: boolean; error?: string }> {
+  await connectToDatabase();
+
+  if (!idOrAppId || typeof idOrAppId !== 'string' || !idOrAppId.trim()) {
+    return { success: false, error: 'Valid candidate ID is required' };
+  }
+
+  const cleanId = idOrAppId.trim();
+  const isObjectId = /^[0-9a-fA-F]{24}$/.test(cleanId);
+  const isAppId = /^RAP-\d{4}-\d{6}$/.test(cleanId);
+  if (!isObjectId && !isAppId) {
+    return { success: false, error: 'Invalid candidate ID format' };
+  }
+
+  const query = isObjectId ? { _id: cleanId } : { applicationId: cleanId };
+  const restored = await Candidate.updateOne(
+    { ...query, isDeleted: true },
+    { $set: { isDeleted: false }, $unset: { deletedAt: '', deletedBy: '' } }
+  );
+  if (restored.modifiedCount === 1) return { success: true };
+
+  const existingCandidate = await Candidate.findOne(query).select('_id isDeleted').lean();
+  return {
+    success: false,
+    error: existingCandidate ? 'Candidate application is not deleted' : 'Candidate application not found',
+  };
+}
+
 export async function getDashboardStats(): Promise<DashboardStats> {
   await connectToDatabase();
 
@@ -434,9 +694,10 @@ export async function getDashboardStats(): Promise<DashboardStats> {
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
   const [total, todayCount, statusCounts, roleCountsAgg, genderCountsAgg] = await Promise.all([
-    Candidate.countDocuments({}),
-    Candidate.countDocuments({ submittedAt: { $gte: startOfToday } }),
+    Candidate.countDocuments({ isDeleted: { $ne: true } }),
+    Candidate.countDocuments({ isDeleted: { $ne: true }, submittedAt: { $gte: startOfToday } }),
     Candidate.aggregate([
+      { $match: { isDeleted: { $ne: true } } },
       {
         $group: {
           _id: '$applicationStatus',
@@ -445,6 +706,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
       },
     ]),
     Candidate.aggregate([
+      { $match: { isDeleted: { $ne: true } } },
       {
         $group: {
           _id: '$preferredJobRole',
@@ -453,6 +715,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
       },
     ]),
     Candidate.aggregate([
+      { $match: { isDeleted: { $ne: true } } },
       {
         $group: {
           _id: '$personalDetails.gender',
@@ -470,6 +733,10 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     shortlisted: 0,
     rejected: 0,
     selected: 0,
+    statusCounts: APPLICATION_STATUS_VALUES.reduce((counts, status) => {
+      counts[status] = 0;
+      return counts;
+    }, {} as Record<ApplicationStatus, number>),
     roleCounts: {
       GOLD: 0,
       NIDHI: 0,
@@ -485,6 +752,9 @@ export async function getDashboardStats(): Promise<DashboardStats> {
   };
 
   statusCounts.forEach((s) => {
+    const status = APPLICATION_STATUS_VALUES.find((value) => value === s._id);
+    if (status) stats.statusCounts[status] = s.count;
+
     if (s._id === 'NEW') stats.new = s.count;
     else if (s._id === 'UNDER_REVIEW') stats.underReview = s.count;
     else if (s._id === 'SHORTLISTED') stats.shortlisted = s.count;

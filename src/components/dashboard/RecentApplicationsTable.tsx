@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { APPLICATION_STATUSES } from '@/lib/constants';
 import {
   Eye,
   Download,
@@ -49,7 +50,7 @@ export function RecentApplicationsTable({ initialCandidates }: RecentApplication
       // Remove candidate from local list
       setCandidates((prev) => prev.filter((c) => c._id !== candidateToDelete.id));
       setCandidateToDelete(null);
-      setDeleteSuccessMessage('Candidate application deleted successfully.');
+      setDeleteSuccessMessage('Candidate moved to Deleted Candidates.');
       setTimeout(() => setDeleteSuccessMessage(null), 5000);
       router.refresh();
     } catch (err: any) {
@@ -90,18 +91,22 @@ export function RecentApplicationsTable({ initialCandidates }: RecentApplication
               <th className="px-5 py-3.5">Preferred Job Role</th>
               <th className="px-5 py-3.5">Resume</th>
               <th className="px-5 py-3.5">Application Date</th>
+              <th className="px-5 py-3.5">Status</th>
               <th className="px-5 py-3.5 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {candidates.length === 0 ? (
               <tr>
-                  <td colSpan={10} className="px-5 py-8 text-center text-slate-500">
+                  <td colSpan={11} className="px-5 py-8 text-center text-slate-500">
                     No candidate applications submitted yet.
                   </td>
               </tr>
             ) : (
               candidates.map((c: any, index: number) => {
+                const applicationStatus = APPLICATION_STATUSES.find(
+                  (status) => status.value === c.applicationStatus
+                );
                 const roleDisplay =
                   c.preferredJobRole === 'OTHER' && c.preferredJobRoleOther
                     ? `OTHER (${c.preferredJobRoleOther})`
@@ -201,6 +206,15 @@ export function RecentApplicationsTable({ initialCandidates }: RecentApplication
                         year: 'numeric',
                       })}
                     </td>
+                    <td className="px-5 py-3.5 whitespace-nowrap">
+                      <span
+                        className={`px-2 py-1 rounded-full border text-[11px] font-bold ${
+                          applicationStatus?.color || 'bg-slate-100 text-slate-800 border-slate-200'
+                        }`}
+                      >
+                        {applicationStatus?.label || c.applicationStatus || 'New'}
+                      </span>
+                    </td>
                     <td className="px-5 py-3.5 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
                         <Link
@@ -255,9 +269,7 @@ export function RecentApplicationsTable({ initialCandidates }: RecentApplication
                   <h3 className="text-base font-bold text-slate-900">
                     Delete Candidate Application
                   </h3>
-                  <p className="text-xs text-slate-500">
-                    Permanent Record Deletion
-                  </p>
+                  <p className="text-xs text-slate-500">Move to Deleted Candidates</p>
                 </div>
               </div>
 
@@ -272,7 +284,7 @@ export function RecentApplicationsTable({ initialCandidates }: RecentApplication
               </div>
 
               <p className="text-xs text-slate-700 leading-relaxed font-medium">
-                Are you sure you want to permanently delete this candidate application?
+                Are you sure you want to move this candidate to Deleted Candidates?
               </p>
 
               {deleteErrorMessage && (

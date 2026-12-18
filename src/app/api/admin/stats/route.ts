@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifySessionFromRequest } from '@/lib/auth';
 import { getDashboardStats } from '@/services/candidateService';
 
+
 export async function GET(req: NextRequest) {
   const session = await verifySessionFromRequest(req);
   if (!session) {

@@ -1,6 +1,20 @@
 export type PreferredJobRole = 'GOLD' | 'NIDHI' | 'MFI' | 'CHIT' | 'INSURANCE' | 'OTHER';
 
-export type ApplicationStatus = 'NEW' | 'UNDER_REVIEW' | 'SHORTLISTED' | 'REJECTED' | 'SELECTED';
+export const APPLICATION_STATUS_VALUES = [
+  'NEW',
+  'UNDER_REVIEW',
+  'SHORTLISTED',
+  'SELECTED',
+  'REJECTED',
+  'WAITING_LISTED',
+  'UNRELATED',
+  'FRESHER',
+  'REJECT_BY_VH_DDM',
+  'ADMIN_ROLE_ONLY',
+  'HR_CANDIDATE',
+] as const;
+
+export type ApplicationStatus = (typeof APPLICATION_STATUS_VALUES)[number];
 
 export interface PersonalDetails {
   fullName: string;
@@ -62,6 +76,9 @@ export interface EducationDetails {
 
 export interface EmploymentDetails {
   hasPreviousExperience: boolean;
+  experiences?: PreviousExperience[];
+  expectedCtcAmount?: number;
+  expectedCtcFrequency?: 'Monthly' | 'Yearly';
   previousCompany?: string;
   previousCompanyName?: string;
   previousDesignation?: string;
@@ -87,6 +104,14 @@ export interface EmploymentDetails {
   reasonForRelieving?: string;
 }
 
+export interface PreviousExperience {
+  company: string;
+  designation: string;
+  yearsOfExperience?: number;
+  previousCtcAmount?: number;
+  previousCtcFrequency?: 'Monthly' | 'Yearly';
+}
+
 export interface ReferenceDetails {
   referralSource: 'Walk-in Direct' | 'Friend' | 'Reference' | 'Advertisement' | 'Other';
   referrerName?: string;
@@ -105,6 +130,7 @@ export interface CandidateRecord {
   employmentDetails: EmploymentDetails;
   preferredJobRole: PreferredJobRole;
   preferredJobRoleOther?: string;
+  preferredJobLocation?: string;
   referenceDetails: ReferenceDetails;
   photographStorageKey: string;
   photographFileName?: string;
@@ -119,6 +145,9 @@ export interface CandidateRecord {
   isRepeatApplicant?: boolean;
   previousApplicationId?: string;
   previousApplicationsCount?: number;
+  isDeleted?: boolean;
+  deletedAt?: Date | string;
+  deletedBy?: string;
   submittedAt: Date | string;
   updatedAt: Date | string;
 }
@@ -138,6 +167,7 @@ export interface DashboardStats {
   shortlisted: number;
   rejected: number;
   selected: number;
+  statusCounts: Record<ApplicationStatus, number>;
   roleCounts: Record<PreferredJobRole, number>;
   genderCounts: {
     male: number;

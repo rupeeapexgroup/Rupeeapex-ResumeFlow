@@ -77,7 +77,7 @@ export async function DELETE(
   }
 
   try {
-    const result = await deleteCandidate(candidateId);
+    const result = await deleteCandidate(candidateId, session.username);
 
     if (!result.success) {
       const statusCode = result.error === 'Candidate application not found' ? 404 : 400;

@@ -149,3 +149,19 @@ export function formatPanNumber(pan?: string | null): string {
   }
   return trimmed.toUpperCase();
 }
+
+export function maskAadhaar(aadhaar?: string | null): string {
+  if (!aadhaar) return '';
+  const digits = aadhaar.replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length <= 4) return 'X'.repeat(digits.length);
+  return `${'X'.repeat(digits.length - 4)}${digits.slice(-4)}`;
+}
+
+export function maskPan(pan?: string | null): string {
+  if (!pan) return '';
+  const clean = pan.trim().toUpperCase();
+  if (!clean) return '';
+  if (clean.length <= 4) return 'X'.repeat(clean.length);
+  return `${'X'.repeat(clean.length - 4)}${clean.slice(-4)}`;
+}

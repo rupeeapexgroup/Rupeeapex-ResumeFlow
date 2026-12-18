@@ -130,6 +130,26 @@ export default async function AdminDashboardPage() {
               </div>
             </div>
 
+            <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-600">
+                Applications by Status
+              </h3>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                {APPLICATION_STATUSES.map((status) => (
+                  <Link
+                    key={status.value}
+                    href={`/admin/candidates?status=${status.value}`}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2.5 hover:border-[#006B3C] hover:bg-emerald-50/50 transition-colors"
+                  >
+                    <span className="text-xs font-semibold text-slate-700">{status.label}</span>
+                    <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${status.color}`}>
+                      {stats.statusCounts[status.value]}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+
             {/* Gender-wise Distribution Stats Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
               <Link

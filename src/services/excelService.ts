@@ -36,7 +36,7 @@ function formatDate(d?: any): string {
 export async function exportCandidatesToExcel(params: CandidateFilterParams): Promise<Buffer> {
   await connectToDatabase();
 
-  const query: any = {};
+  const query: any = { isDeleted: { $ne: true } };
 
   // Search filter
   if (params.search && params.search.trim()) {

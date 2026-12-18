@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
       /ECONNREFUSED|ServerSelection|timed out|buffering timed out/i.test(err?.name || '') ||
       /ECONNREFUSED|server selection|timed out|buffering timed out/i.test(err?.message || '');
     const errorMessage = isConnErr
-      ? 'Database connection unavailable. Please ensure MongoDB is running (e.g. run "npm run db" in a separate terminal).'
+      ? 'Database connection unavailable. Please verify your MongoDB connection settings and network access.'
       : err?.message || 'An unexpected server error occurred during login';
     return NextResponse.json(
       { error: errorMessage },

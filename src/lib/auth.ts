@@ -2,17 +2,8 @@ import bcrypt from 'bcryptjs';
 import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
-
-const SESSION_COOKIE_NAME = 'resumeflow_session';
+import { getSessionSecret, SESSION_COOKIE_NAME } from './sessionConfig';
 const SESSION_EXPIRATION = '8h'; // 8 hours
-
-function getSessionSecret(): Uint8Array {
-  const secret = process.env.SESSION_SECRET || 'resumeflow_default_session_secret_change_me_in_prod_123!';
-  return new TextEncoder().encode(secret);
-}
-
-
-
 
 export interface SessionPayload {
   userId: string;
