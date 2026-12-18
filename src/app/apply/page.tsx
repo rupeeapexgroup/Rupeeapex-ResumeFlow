@@ -1466,7 +1466,7 @@ export default function CandidateApplyPage() {
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               closePopupError();
-            }
+            } 
           }}
         >
           <div
@@ -4138,6 +4138,7 @@ export default function CandidateApplyPage() {
                     <input
                       id="preferredJobRoleOther"
                       name="preferredJobRoleOther"
+                      
                       type="text"
                       required
                       placeholder="e.g. Customer Relationship Executive / Branch Manager"

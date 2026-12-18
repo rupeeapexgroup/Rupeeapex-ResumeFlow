@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { AdminSidebar } from '@/components/layout/AdminSidebar';
-import { PREFERRED_JOB_ROLES, EDUCATION_QUALIFICATIONS } from '@/lib/constants';
+import { APPLICATION_STATUSES, PREFERRED_JOB_ROLES, EDUCATION_QUALIFICATIONS } from '@/lib/constants';
 import {
   Search,
   Download,
@@ -42,6 +42,7 @@ export default function AdminCandidatesPage() {
   // Filter states
   const [search, setSearch] = useState('');
   const [selectedRole, setSelectedRole] = useState('ALL');
+  const [selectedStatus, setSelectedStatus] = useState('ALL');
   const [selectedEducation, setSelectedEducation] = useState('ALL');
   const [selectedExperience, setSelectedExperience] = useState('ALL');
   const [applicantType, setApplicantType] = useState('ALL');
@@ -109,6 +110,7 @@ export default function AdminCandidatesPage() {
 
       if (search.trim()) params.set('search', search.trim());
       if (selectedRole !== 'ALL') params.set('role', selectedRole);
+      if (selectedStatus !== 'ALL') params.set('status', selectedStatus);
       if (selectedEducation !== 'ALL') params.set('education', selectedEducation);
       if (selectedExperience !== 'ALL') params.set('experience', selectedExperience);
       if (applicantType !== 'ALL') params.set('applicantType', applicantType);
@@ -147,7 +149,7 @@ export default function AdminCandidatesPage() {
       if (includeDeleted) setDeletedLoading(false);
       else setLoading(false);
     }
-  }, [search, selectedRole, selectedEducation, selectedExperience, applicantType, selectedAge, selectedGender, dateRange, startDate, endDate]);
+  }, [search, selectedRole, selectedStatus, selectedEducation, selectedExperience, applicantType, selectedAge, selectedGender, dateRange, startDate, endDate]);
 
   const handleConfirmRestore = async () => {
     if (!candidateToRestore) return;
@@ -175,8 +177,10 @@ export default function AdminCandidatesPage() {
       const urlParams = new URLSearchParams(window.location.search);
       const roleParam = urlParams.get('role');
       const genderParam = urlParams.get('gender');
+      const statusParam = urlParams.get('status');
       if (roleParam) setSelectedRole(roleParam);
       if (genderParam) setSelectedGender(genderParam);
+      if (statusParam) setSelectedStatus(statusParam);
     }
   }, []);
 
@@ -193,6 +197,7 @@ export default function AdminCandidatesPage() {
   const handleClearFilters = () => {
     setSearch('');
     setSelectedRole('ALL');
+    setSelectedStatus('ALL');
     setSelectedEducation('ALL');
     setSelectedExperience('ALL');
     setApplicantType('ALL');
@@ -209,6 +214,7 @@ export default function AdminCandidatesPage() {
       const params = new URLSearchParams();
       if (search.trim()) params.set('search', search.trim());
       if (selectedRole !== 'ALL') params.set('role', selectedRole);
+      if (selectedStatus !== 'ALL') params.set('status', selectedStatus);
       if (selectedEducation !== 'ALL') params.set('education', selectedEducation);
       if (selectedExperience !== 'ALL') params.set('experience', selectedExperience);
       if (applicantType !== 'ALL') params.set('applicantType', applicantType);
@@ -334,6 +340,25 @@ export default function AdminCandidatesPage() {
                   {PREFERRED_JOB_ROLES.map((r) => (
                     <option key={r} value={r}>
                       {r}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Application status filter */}
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                  Application Status
+                </label>
+                <select
+                  value={selectedStatus}
+                  onChange={(e) => setSelectedStatus(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:bg-white focus:ring-2 focus:ring-[#006B3C] focus:outline-none"
+                >
+                  <option value="ALL">All Statuses</option>
+                  {APPLICATION_STATUSES.map((status) => (
+                    <option key={status.value} value={status.value}>
+                      {status.label}
                     </option>
                   ))}
                 </select>
@@ -509,13 +534,14 @@ export default function AdminCandidatesPage() {
                     <th className="px-4 py-3.5">Preferred Job Role</th>
                     <th className="px-4 py-3.5">Resume</th>
                     <th className="px-4 py-3.5">Application Date</th>
+                    <th className="px-4 py-3.5">Status</th>
                     <th className="px-4 py-3.5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {loading ? (
                     <tr>
-                        <td colSpan={10} className="px-4 py-12 text-center text-slate-400">
+                        <td colSpan={11} className="px-4 py-12 text-center text-slate-400">
                           <div className="inline-flex items-center gap-2">
                             <RefreshCw className="w-4 h-4 animate-spin text-[#006B3C]" />
                             <span>Loading candidate applications...</span>
@@ -524,12 +550,15 @@ export default function AdminCandidatesPage() {
                     </tr>
                   ) : candidates.length === 0 ? (
                     <tr>
-                        <td colSpan={10} className="px-4 py-12 text-center text-slate-500">
+                        <td colSpan={11} className="px-4 py-12 text-center text-slate-500">
                           No candidate applications found matching your criteria.
                         </td>
                     </tr>
                   ) : (
                     candidates.map((candidate, index) => {
+                      const applicationStatus = APPLICATION_STATUSES.find(
+                        (status) => status.value === candidate.applicationStatus
+                      );
                       const roleDisplay = candidate.preferredJobRole === 'OTHER' && candidate.preferredJobRoleOther
                         ? `OTHER (${candidate.preferredJobRoleOther})`
                         : candidate.preferredJobRole;
@@ -643,6 +672,17 @@ export default function AdminCandidatesPage() {
                               month: 'short',
                               year: 'numeric',
                             })}
+                          </td>
+
+                          {/* Status */}
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <span
+                              className={`px-2 py-1 rounded-full border text-[11px] font-bold ${
+                                applicationStatus?.color || 'bg-slate-100 text-slate-800 border-slate-200'
+                              }`}
+                            >
+                              {applicationStatus?.label || candidate.applicationStatus || 'New'}
+                            </span>
                           </td>
 
                           {/* Actions: View Details, Download PDF, Delete */}

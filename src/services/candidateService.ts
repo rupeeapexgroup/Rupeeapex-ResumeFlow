@@ -10,7 +10,13 @@ import {
 } from '@/lib/storage';
 import { CandidateApplicationInput } from '@/lib/validation';
 import { maskAadhaar, maskPan } from '@/lib/formatters';
-import { DashboardStats, PreferredJobRole, ApplicationStatus, CandidateRecord } from '@/types';
+import {
+  APPLICATION_STATUS_VALUES,
+  DashboardStats,
+  PreferredJobRole,
+  ApplicationStatus,
+  CandidateRecord,
+} from '@/types';
 import { DUPLICATE_APPLICATION_CODE, DUPLICATE_APPLICATION_MESSAGE } from '@/lib/constants';
 
 let dailySubmissionIndexPromise: Promise<string> | null = null;
@@ -727,6 +733,10 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     shortlisted: 0,
     rejected: 0,
     selected: 0,
+    statusCounts: APPLICATION_STATUS_VALUES.reduce((counts, status) => {
+      counts[status] = 0;
+      return counts;
+    }, {} as Record<ApplicationStatus, number>),
     roleCounts: {
       GOLD: 0,
       NIDHI: 0,
@@ -742,6 +752,9 @@ export async function getDashboardStats(): Promise<DashboardStats> {
   };
 
   statusCounts.forEach((s) => {
+    const status = APPLICATION_STATUS_VALUES.find((value) => value === s._id);
+    if (status) stats.statusCounts[status] = s.count;
+
     if (s._id === 'NEW') stats.new = s.count;
     else if (s._id === 'UNDER_REVIEW') stats.underReview = s.count;
     else if (s._id === 'SHORTLISTED') stats.shortlisted = s.count;

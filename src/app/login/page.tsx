@@ -76,7 +76,7 @@ export default function LoginPage() {
           <div className="mb-6 text-center">
             <h2 className="text-xl font-bold text-slate-900">Sign in to ResumeFlow</h2>
             <p className="text-xs text-slate-500 mt-1">
-              Internal Employee Management Portal | RupeeApex Group | Version 2.0
+              Internal Employee Management Portal | RupeeApex Group | Version 2.1
             </p>
           </div>
 

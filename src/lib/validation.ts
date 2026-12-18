@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { APPLICATION_STATUS_VALUES } from '@/types';
 import { PREFERRED_JOB_ROLES } from './constants';
 
 export const AADHAAR_ERROR_MESSAGE = 'Please enter a valid Aadhaar number.';
@@ -84,7 +85,7 @@ export const signupSchema = z
   });
 
 export const statusUpdateSchema = z.object({
-  applicationStatus: z.enum(['NEW', 'UNDER_REVIEW', 'SHORTLISTED', 'REJECTED', 'SELECTED']),
+  applicationStatus: z.enum(APPLICATION_STATUS_VALUES),
   statusNotes: z.string().max(1000).optional(),
 });
 

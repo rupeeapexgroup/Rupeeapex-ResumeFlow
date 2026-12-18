@@ -26,7 +26,9 @@ import {
 import { generateCandidatePdf } from '../src/services/pdfService';
 import { exportCandidatesToExcel } from '../src/services/excelService';
 import * as XLSX from 'xlsx';
-import { candidateApplicationSchema } from '../src/lib/validation';
+import { candidateApplicationSchema, statusUpdateSchema } from '../src/lib/validation';
+import { APPLICATION_STATUS_VALUES } from '../src/types';
+import { APPLICATION_STATUSES } from '../src/lib/constants';
 import {
   validateImageMagicBytes,
   saveCandidatePhotograph,
@@ -533,12 +535,93 @@ async function runTests() {
     assert.strictEqual(stats.roleCounts.OTHER, 1);
     console.log('✔ Test 4.6: Dashboard stats accurately counts Total, Today, and all 6 roles');
 
+    const statusCandidateId = submittedRecords[0].candidateId;
+    assert.deepStrictEqual(
+      APPLICATION_STATUS_VALUES,
+      [
+        'NEW',
+        'UNDER_REVIEW',
+        'SHORTLISTED',
+        'SELECTED',
+        'REJECTED',
+        'WAITING_LISTED',
+        'UNRELATED',
+        'FRESHER',
+        'REJECT_BY_VH_DDM',
+        'ADMIN_ROLE_ONLY',
+        'HR_CANDIDATE',
+      ]
+    );
+    assert.deepStrictEqual(
+      APPLICATION_STATUSES.map((status) => status.label),
+      [
+        'New',
+        'Under Review',
+        'Shortlisted',
+        'Selected',
+        'Rejected',
+        'Waiting Listed',
+        'Unrelated',
+        'Fresher',
+        'Reject By VH/DDM',
+        'Admin Role Only',
+        'HR Candidate',
+      ]
+    );
+    for (const applicationStatus of APPLICATION_STATUS_VALUES) {
+      const modelValidation = new Candidate({ applicationStatus }).validateSync();
+      assert.strictEqual(
+        modelValidation?.errors.applicationStatus,
+        undefined,
+        `${applicationStatus} must pass MongoDB model validation`
+      );
+      assert.strictEqual(
+        statusUpdateSchema.safeParse({ applicationStatus }).success,
+        true,
+        `${applicationStatus} must pass status update validation`
+      );
+      const updatedCandidate = await updateCandidateStatus(statusCandidateId, applicationStatus);
+      assert.strictEqual(updatedCandidate?.applicationStatus, applicationStatus);
+      const reloadedCandidate = await getCandidateById(statusCandidateId);
+      assert.strictEqual(
+        reloadedCandidate?.applicationStatus,
+        applicationStatus,
+        `${applicationStatus} must persist when the candidate is reloaded`
+      );
+      const filteredCandidates = await getCandidates({ status: applicationStatus });
+      assert.ok(
+        filteredCandidates.candidates.some((candidate) => candidate._id === statusCandidateId),
+        `${applicationStatus} must be available through candidate status filtering`
+      );
+      const currentStatusStats = await getDashboardStats();
+      assert.strictEqual(
+        currentStatusStats.statusCounts[applicationStatus],
+        applicationStatus === 'NEW' ? 6 : 1
+      );
+    }
+
+    const statusStats = await getDashboardStats();
+    assert.strictEqual(statusStats.statusCounts.HR_CANDIDATE, 1);
+    assert.strictEqual(statusStats.statusCounts.NEW, 5);
+    const statusExport = await exportCandidatesToExcel({ status: 'HR_CANDIDATE' });
+    const statusExportRows = XLSX.utils.sheet_to_json(
+      XLSX.read(statusExport, { type: 'buffer' }).Sheets['Candidates']
+    ) as any[];
+    assert.strictEqual(statusExportRows.length, 1);
+    assert.strictEqual(statusExportRows[0].Status, 'HR_CANDIDATE');
+    const existingStatusExport = await exportCandidatesToExcel({ status: 'NEW' });
+    const existingStatusRows = XLSX.utils.sheet_to_json(
+      XLSX.read(existingStatusExport, { type: 'buffer' }).Sheets['Candidates']
+    ) as any[];
+    assert.strictEqual(existingStatusRows.length, 5);
+    console.log('✔ Test 4.7: All 11 statuses validate, persist, reload, filter, count, and export correctly');
+
     const beforeIstMidnight = getIstCalendarDayWindow(new Date('2026-12-04T18:20:00.000Z'));
     const afterIstMidnight = getIstCalendarDayWindow(new Date('2026-12-04T18:40:00.000Z'));
     assert.strictEqual(beforeIstMidnight.dateKey, '2026-12-04');
     assert.strictEqual(afterIstMidnight.dateKey, '2026-12-05');
     assert.strictEqual(beforeIstMidnight.end.getTime(), afterIstMidnight.start.getTime());
-    console.log('✔ Test 4.7: Same-day boundaries follow Asia/Kolkata calendar days');
+    console.log('✔ Test 4.8: Same-day boundaries follow Asia/Kolkata calendar days');
 
     const firstCandidate = submittedRecords[0];
     await Candidate.updateOne(
@@ -571,7 +654,7 @@ async function runTests() {
     }
     assert.ok(duplicateError instanceof DuplicateApplicationError, 'Normalized identity must be detected as a duplicate');
     assert.strictEqual(await Candidate.countDocuments(), candidateCountBeforeDuplicate, 'Duplicate must not create another candidate');
-    console.log('✔ Test 4.8: Same-day duplicate with normalized contact details is blocked');
+    console.log('✔ Test 4.9: Same-day duplicate with normalized contact details is blocked');
 
     const concurrentInput = {
       ...submittedRecords[1].input,
@@ -618,8 +701,8 @@ async function runTests() {
     assert.strictEqual(await Candidate.countDocuments(), concurrentCountBefore + 2);
     await deleteCandidate(concurrentlyCreated.result.candidateId);
     await deleteCandidate(followingDayResult.candidateId);
-    console.log('✔ Test 4.9: Concurrent same-day submissions create only one candidate');
-    console.log('✔ Test 4.10: A new application is allowed on the following calendar day');
+    console.log('✔ Test 4.10: Concurrent same-day submissions create only one candidate');
+    console.log('✔ Test 4.11: A new application is allowed on the following calendar day');
 
     // ------------------------------------------------------------------
     // TEST SUITE 5: PDF GENERATION TEST

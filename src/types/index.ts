@@ -1,6 +1,20 @@
 export type PreferredJobRole = 'GOLD' | 'NIDHI' | 'MFI' | 'CHIT' | 'INSURANCE' | 'OTHER';
 
-export type ApplicationStatus = 'NEW' | 'UNDER_REVIEW' | 'SHORTLISTED' | 'REJECTED' | 'SELECTED';
+export const APPLICATION_STATUS_VALUES = [
+  'NEW',
+  'UNDER_REVIEW',
+  'SHORTLISTED',
+  'SELECTED',
+  'REJECTED',
+  'WAITING_LISTED',
+  'UNRELATED',
+  'FRESHER',
+  'REJECT_BY_VH_DDM',
+  'ADMIN_ROLE_ONLY',
+  'HR_CANDIDATE',
+] as const;
+
+export type ApplicationStatus = (typeof APPLICATION_STATUS_VALUES)[number];
 
 export interface PersonalDetails {
   fullName: string;
@@ -153,6 +167,7 @@ export interface DashboardStats {
   shortlisted: number;
   rejected: number;
   selected: number;
+  statusCounts: Record<ApplicationStatus, number>;
   roleCounts: Record<PreferredJobRole, number>;
   genderCounts: {
     male: number;

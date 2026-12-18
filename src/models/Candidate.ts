@@ -1,5 +1,5 @@
 import mongoose, { Schema, Document } from 'mongoose';
-import { CandidateRecord, PreferredJobRole, ApplicationStatus } from '@/types';
+import { APPLICATION_STATUS_VALUES, CandidateRecord, PreferredJobRole, ApplicationStatus } from '@/types';
 
 export interface ICandidate extends Omit<CandidateRecord, '_id'>, Document {
   dailySubmissionKeys?: string[];
@@ -209,7 +209,7 @@ const CandidateSchema = new Schema<ICandidate>(
     },
     applicationStatus: {
       type: String,
-      enum: ['NEW', 'UNDER_REVIEW', 'SHORTLISTED', 'REJECTED', 'SELECTED'],
+      enum: APPLICATION_STATUS_VALUES,
       default: 'NEW',
       index: true,
     },

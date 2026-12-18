@@ -18,6 +18,12 @@ export const APPLICATION_STATUSES: { value: ApplicationStatus; label: string; co
   { value: 'SHORTLISTED', label: 'Shortlisted', color: 'bg-purple-100 text-purple-800 border-purple-200' },
   { value: 'SELECTED', label: 'Selected', color: 'bg-green-100 text-green-800 border-green-200' },
   { value: 'REJECTED', label: 'Rejected', color: 'bg-red-100 text-red-800 border-red-200' },
+  { value: 'WAITING_LISTED', label: 'Waiting Listed', color: 'bg-cyan-100 text-cyan-800 border-cyan-200' },
+  { value: 'UNRELATED', label: 'Unrelated', color: 'bg-slate-100 text-slate-800 border-slate-200' },
+  { value: 'FRESHER', label: 'Fresher', color: 'bg-teal-100 text-teal-800 border-teal-200' },
+  { value: 'REJECT_BY_VH_DDM', label: 'Reject By VH/DDM', color: 'bg-orange-100 text-orange-800 border-orange-200' },
+  { value: 'ADMIN_ROLE_ONLY', label: 'Admin Role Only', color: 'bg-indigo-100 text-indigo-800 border-indigo-200' },
+  { value: 'HR_CANDIDATE', label: 'HR Candidate', color: 'bg-pink-100 text-pink-800 border-pink-200' },
 ];
 
 export const EDUCATION_QUALIFICATIONS = [
